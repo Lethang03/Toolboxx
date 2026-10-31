@@ -332,6 +332,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <label className="block text-xs font-semibold text-slate-700">Tên dự án *</label>
             <input
+              id="input-project-title"
               type="text"
               required
               value={newTitle}
@@ -344,6 +345,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <label className="block text-xs font-semibold text-slate-700">Lĩnh vực hoạt động</label>
             <select
+              id="select-project-sector"
               value={newSector}
               onChange={(e) => setNewSector(e.target.value)}
               className="mt-1 w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -361,6 +363,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <label className="block text-xs font-semibold text-slate-700">Mô tả mục tiêu dự án</label>
             <textarea
+              id="input-project-desc"
               rows={3}
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
@@ -373,7 +376,7 @@ export const DashboardPage: React.FC = () => {
             <Button type="button" variant="outline" onClick={() => setIsCreateModalOpen(false)}>
               Hủy
             </Button>
-            <Button type="submit" variant="primary" isLoading={isLoading}>
+            <Button id="btn-submit-create-project" type="submit" variant="primary" isLoading={isLoading}>
               Tạo và bắt đầu thiết kế
             </Button>
           </div>

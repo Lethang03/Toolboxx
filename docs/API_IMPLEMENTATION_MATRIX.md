@@ -57,3 +57,28 @@
 | Endpoint | Method | Quyền hạn | Request Body | Response Body | Trạng thái |
 | :--- | :---: | :---: | :--- | :--- | :---: |
 | `/api/v1/audit-logs/` | `GET` | IsAuthenticated | Query params: `action`, `resource_type` | `PaginatedResponse<AuditEvent>` | **COMPLETED** |
+
+### 5. Module 04: Project Management
+| Endpoint | Method | Quyền hạn | Request Body | Response Body | Trạng thái |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| `/api/v1/projects/` | `GET` | IsAuthenticated | Query: `orgId`, `search`, `status` | `Project[]` (Dự án thuộc tổ chức của user) | **COMPLETED** |
+| `/api/v1/projects/` | `POST` | IsAuthenticated | `{ title, description?, sector?, organizationId? }` | `Project` entity với FormAsset tự động | **COMPLETED** |
+| `/api/v1/projects/:id/` | `GET` | IsAuthenticated | None | `Project` entity | **COMPLETED** |
+| `/api/v1/projects/:id/` | `PUT` | IsAuthenticated | `{ title?, description?, sector?, status? }` | `Project` entity | **COMPLETED** |
+| `/api/v1/projects/:id/` | `DELETE` | IsAuthenticated | Query: `permanent=true\|false` | `{ message: "..." }` | **COMPLETED** |
+| `/api/v1/projects/:id/clone/` | `POST` | IsAuthenticated | `{ newTitle? }` | Bản sao `Project` + bản sao FormAsset | **COMPLETED** |
+| `/api/v1/projects/trash/` | `GET` | IsAuthenticated | None | `Project[]` (Danh sách dự án trong thùng rác) | **COMPLETED** |
+| `/api/v1/projects/trash/:id/` | `POST` | IsAuthenticated | `{ action: "restore"\|"delete" }` | `{ message: "..." }` | **COMPLETED** |
+| `/api/v1/projects/:id/collaborators/` | `GET` | IsAuthenticated | None | `ProjectCollaborator[]` | **COMPLETED** |
+| `/api/v1/projects/:id/collaborators/` | `POST` | IsAuthenticated | `{ email, role, rowLevel? }` | `ProjectCollaborator` entity | **COMPLETED** |
+| `/api/v1/projects/:id/collaborators/:cId/` | `PUT` | IsAuthenticated | `{ role?, rowLevel? }` | `ProjectCollaborator` entity | **COMPLETED** |
+| `/api/v1/projects/:id/collaborators/:cId/` | `DELETE` | IsAuthenticated | None | `{ message: "Đã xóa cộng tác viên." }` | **COMPLETED** |
+| `/api/v1/projects/:id/ownership/` | `GET` | IsAuthenticated | None | `OwnershipTransferRecord[]` | **COMPLETED** |
+| `/api/v1/projects/:id/ownership/` | `POST` | IsAuthenticated | `{ newOwnerId, reason? }` | `OwnershipTransferRecord` entity | **COMPLETED** |
+
+### 6. Module 05 & 06: Form Asset & Versioning & Engine
+| Endpoint | Method | Quyền hạn | Request Body | Response Body | Trạng thái |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| `/api/v1/projects/:id/form/` | `GET` | IsAuthenticated | None | `FormSchema` entity (questions, pages, version) | **COMPLETED** |
+| `/api/v1/projects/:id/form/` | `PUT` | IsAuthenticated | `{ title?, questions, pages? }` | `FormSchema` entity đã lưu | **COMPLETED** |
+| `/api/v1/projects/:id/form/deploy/` | `POST` | IsAuthenticated | `{ versionTag?, notes? }` | `FormSchema` entity + tạo snapshot lịch sử | **COMPLETED** |

@@ -79,4 +79,35 @@ class Command(BaseCommand):
             OrganizationMember.objects.get_or_create(organization=org2, user=admin_user, defaults={'role': 'owner'})
             self.stdout.write(self.style.SUCCESS("Created organization: Forestry Survey Institute"))
 
+        # Seed Sample Projects for Batch 02
+        from apps.projects.models import Project, FormAsset
+        p1, p1_created = Project.objects.get_or_create(
+            id='prj-rural-water-2026',
+            defaults={
+                'title': 'Điều tra Dinh dưỡng & Nguồn nước Nông thôn 2026',
+                'description': 'Dự án nghiên cứu đánh giá chất lượng nước sinh hoạt và an ninh lương thực hộ gia đình',
+                'sector': 'agriculture',
+                'status': 'deployed',
+                'organization': org1,
+                'owner': admin_user,
+            }
+        )
+        if p1_created:
+            FormAsset.objects.create(
+                project=p1,
+                title='Phiếu Khảo sát Hộ gia đình Nông thôn 2026',
+                version='v1.2',
+                is_deployed=True,
+                deployed_version='v1.2',
+                schema_data={
+                    'questions': [
+                        {'id': 'q-head', 'name': 'household_head', 'type': 'text', 'label': 'Họ và tên chủ hộ', 'required': True, 'order': 1},
+                        {'id': 'q-age', 'name': 'head_age', 'type': 'integer', 'label': 'Tuổi của chủ hộ', 'required': True, 'order': 2},
+                        {'id': 'q-gps', 'name': 'gps_location', 'type': 'geopoint', 'label': 'Tọa độ GPS điểm khảo sát', 'required': True, 'order': 3},
+                    ],
+                    'pages': []
+                }
+            )
+            self.stdout.write(self.style.SUCCESS("Created project: Rural Water Survey 2026"))
+
         self.stdout.write(self.style.SUCCESS("Database seeding completed successfully!"))

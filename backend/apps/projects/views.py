@@ -1,0 +1,440 @@
+import uuid
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import views, status, permissions
+from rest_framework.response import Response
+
+from .models import (
+    Project, ProjectCollaborator, OwnershipTransferRecord, 
+    FormAsset, FormAssetVersion
+)
+from .serializers import (
+    ProjectSerializer, ProjectCollaboratorSerializer, 
+    OwnershipTransferSerializer, FormAssetSerializer, FormAssetVersionSerializer
+)
+from apps.organizations.models import Organization, OrganizationMember
+from apps.authentication.models import User
+from apps.audit.models import AuditEvent
+
+class ProjectListCreateView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        queryset = Project.objects.filter(is_trashed=False)
+
+        org_id = request.query_params.get('orgId') or request.query_params.get('organization_id')
+        if org_id:
+            queryset = queryset.filter(organization_id=org_id)
+        else:
+            # Show projects from orgs user belongs to
+            user_org_ids = OrganizationMember.objects.filter(user=request.user).values_list('organization_id', flat=True)
+            queryset = queryset.filter(organization_id__in=user_org_ids)
+
+        search = request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(title__icontains=search)
+
+        status_param = request.query_params.get('status')
+        if status_param and status_param != 'all':
+            queryset = queryset.filter(status=status_param)
+
+        return Response(ProjectSerializer(queryset, many=True).data)
+
+    def post(self, request):
+        title = request.data.get('title', '').strip()
+        description = request.data.get('description', '')
+        sector = request.data.get('sector', 'agriculture')
+        org_id = request.data.get('organizationId') or request.data.get('orgId')
+
+        if not title:
+            return Response({'error': 'Tiêu đề dự án không được để trống.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Fallback to user's first organization if none provided or invalid
+        org = None
+        if org_id:
+            org = Organization.objects.filter(id=org_id).first()
+        if not org:
+            first_member = OrganizationMember.objects.filter(user=request.user).first()
+            if first_member:
+                org = first_member.organization
+            else:
+                org = Organization.objects.create(name=f"Tổ chức của {request.user.full_name}", owner=request.user)
+                OrganizationMember.objects.create(organization=org, user=request.user, role='owner')
+
+        project = Project.objects.create(
+            title=title,
+            description=description,
+            sector=sector,
+            organization=org,
+            owner=request.user,
+            status='draft'
+        )
+
+        # Initialize default FormAsset
+        initial_schema = {
+            'questions': [
+                {
+                    'id': f'q-{uuid.uuid4().hex[:8]}',
+                    'name': 'household_head',
+                    'type': 'text',
+                    'label': 'Họ và tên chủ hộ',
+                    'required': True,
+                    'order': 1
+                },
+                {
+                    'id': f'q-{uuid.uuid4().hex[:8]}',
+                    'name': 'gps_location',
+                    'type': 'geopoint',
+                    'label': 'Tọa độ GPS điểm khảo sát',
+                    'required': True,
+                    'order': 2
+                }
+            ],
+            'pages': []
+        }
+
+        FormAsset.objects.create(
+            project=project,
+            title=f"Biểu mẫu {title}",
+            schema_data=initial_schema,
+            version='v1.0'
+        )
+
+        AuditEvent.log(
+            user=request.user,
+            action='CREATE_PROJECT',
+            resource_type='Project',
+            resource_id=project.id,
+            resource_name=project.title,
+            request=request
+        )
+
+        return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
+
+class ProjectDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        return Response(ProjectSerializer(project).data)
+
+    def put(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        serializer = ProjectSerializer(project, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        AuditEvent.log(
+            user=request.user,
+            action='UPDATE_PROJECT',
+            resource_type='Project',
+            resource_id=project.id,
+            resource_name=project.title,
+            changes=serializer.validated_data,
+            request=request
+        )
+
+        return Response(serializer.data)
+
+    def delete(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        permanent = request.query_params.get('permanent') == 'true'
+
+        if permanent:
+            project_title = project.title
+            project.delete()
+            action = 'DELETE_PROJECT_PERMANENT'
+        else:
+            project.is_trashed = True
+            project.trashed_at = timezone.now()
+            project.save(update_fields=['is_trashed', 'trashed_at'])
+            action = 'SOFT_DELETE_PROJECT'
+
+        AuditEvent.log(
+            user=request.user,
+            action=action,
+            resource_type='Project',
+            resource_id=pk,
+            resource_name=project.title,
+            request=request
+        )
+
+        return Response({'message': 'Thao tác xóa dự án hoàn tất.'}, status=status.HTTP_200_OK)
+
+class ProjectCloneView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        original = get_object_or_404(Project, id=pk)
+        new_title = request.data.get('newTitle') or f"{original.title} (Bản sao)"
+
+        cloned_project = Project.objects.create(
+            title=new_title,
+            description=original.description,
+            sector=original.sector,
+            organization=original.organization,
+            owner=request.user,
+            status='draft'
+        )
+
+        # Clone FormAsset
+        if hasattr(original, 'form_asset'):
+            FormAsset.objects.create(
+                project=cloned_project,
+                title=f"Biểu mẫu {new_title}",
+                schema_data=original.form_asset.schema_data,
+                version='v1.0'
+            )
+
+        AuditEvent.log(
+            user=request.user,
+            action='CLONE_PROJECT',
+            resource_type='Project',
+            resource_id=cloned_project.id,
+            resource_name=cloned_project.title,
+            request=request
+        )
+
+        return Response(ProjectSerializer(cloned_project).data, status=status.HTTP_201_CREATED)
+
+class ProjectTrashListView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        trashed = Project.objects.filter(is_trashed=True)
+        return Response(ProjectSerializer(trashed, many=True).data)
+
+    def post(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        action = request.data.get('action') # 'restore' | 'delete'
+
+        if action == 'restore':
+            project.is_trashed = False
+            project.trashed_at = None
+            project.save(update_fields=['is_trashed', 'trashed_at'])
+            msg = 'Đã khôi phục dự án khỏi thùng rác.'
+            log_action = 'RESTORE_PROJECT'
+        else:
+            project.delete()
+            msg = 'Đã xóa vĩnh viễn dự án.'
+            log_action = 'PERMANENT_DELETE_PROJECT'
+
+        AuditEvent.log(
+            user=request.user,
+            action=log_action,
+            resource_type='Project',
+            resource_id=pk,
+            resource_name=project.title,
+            request=request
+        )
+
+        return Response({'message': msg})
+
+class ProjectCollaboratorsView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        collabs = ProjectCollaborator.objects.filter(project=project).select_related('user')
+        return Response(ProjectCollaboratorSerializer(collabs, many=True).data)
+
+    def post(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        email = request.data.get('email', '').strip().lower()
+        role = request.data.get('role', 'editor')
+        row_level = request.data.get('rowLevel', False)
+
+        user = get_object_or_404(User, email=email)
+        collab, created = ProjectCollaborator.objects.get_or_create(
+            project=project,
+            user=user,
+            defaults={'role': role, 'row_level': row_level}
+        )
+        if not created:
+            collab.role = role
+            collab.row_level = row_level
+            collab.save()
+
+        AuditEvent.log(
+            user=request.user,
+            action='ADD_COLLABORATOR',
+            resource_type='ProjectCollaborator',
+            resource_id=collab.id,
+            resource_name=f"{email} ({role}) on {project.title}",
+            request=request
+        )
+
+        return Response(ProjectCollaboratorSerializer(collab).data, status=status.HTTP_201_CREATED)
+
+class ProjectCollaboratorDetailView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def put(self, request, pk, collab_id):
+        collab = get_object_or_404(ProjectCollaborator, id=collab_id, project_id=pk)
+        if 'role' in request.data:
+            collab.role = request.data['role']
+        if 'rowLevel' in request.data:
+            collab.row_level = request.data['rowLevel']
+        collab.save()
+        return Response(ProjectCollaboratorSerializer(collab).data)
+
+    def delete(self, request, pk, collab_id):
+        collab = get_object_or_404(ProjectCollaborator, id=collab_id, project_id=pk)
+        collab_name = collab.user.email
+        collab.delete()
+
+        AuditEvent.log(
+            user=request.user,
+            action='REMOVE_COLLABORATOR',
+            resource_type='ProjectCollaborator',
+            resource_id=collab_id,
+            resource_name=f"{collab_name} removed from {pk}",
+            request=request
+        )
+
+        return Response({'message': 'Đã xóa cộng tác viên.'})
+
+class ProjectOwnershipTransferView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        records = OwnershipTransferRecord.objects.filter(project=project).select_related('previous_owner', 'new_owner')
+        return Response(OwnershipTransferSerializer(records, many=True).data)
+
+    def post(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        new_owner_id = request.data.get('newOwnerId')
+        reason = request.data.get('reason', '')
+
+        new_owner = get_object_or_404(User, id=new_owner_id)
+        prev_owner = project.owner
+
+        project.owner = new_owner
+        project.save(update_fields=['owner'])
+
+        transfer = OwnershipTransferRecord.objects.create(
+            project=project,
+            previous_owner=prev_owner,
+            new_owner=new_owner,
+            reason=reason
+        )
+
+        AuditEvent.log(
+            user=request.user,
+            action='TRANSFER_PROJECT_OWNERSHIP',
+            resource_type='Project',
+            resource_id=project.id,
+            resource_name=f"{project.title}: {prev_owner.email} -> {new_owner.email}",
+            request=request
+        )
+
+        return Response(OwnershipTransferSerializer(transfer).data, status=status.HTTP_201_CREATED)
+
+class FormSchemaView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        form_asset, _ = FormAsset.objects.get_or_create(
+            project=project,
+            defaults={'title': f"Biểu mẫu {project.title}", 'schema_data': {'questions': [], 'pages': []}}
+        )
+        return Response({
+            'id': form_asset.id,
+            'title': form_asset.title,
+            'version': form_asset.version,
+            'isDeployed': form_asset.is_deployed,
+            'deployedVersion': form_asset.deployed_version,
+            'deployedAt': form_asset.deployed_at,
+            'updatedAt': form_asset.updated_at,
+            'questions': form_asset.schema_data.get('questions', []),
+            'pages': form_asset.schema_data.get('pages', [])
+        })
+
+    def put(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        form_asset, _ = FormAsset.objects.get_or_create(project=project)
+
+        schema = request.data
+        questions = schema.get('questions', form_asset.schema_data.get('questions', []))
+        pages = schema.get('pages', form_asset.schema_data.get('pages', []))
+
+        form_asset.schema_data = {
+            'questions': questions,
+            'pages': pages
+        }
+        if 'title' in schema:
+            form_asset.title = schema['title']
+        form_asset.save()
+
+        AuditEvent.log(
+            user=request.user,
+            action='SAVE_FORM_SCHEMA',
+            resource_type='FormAsset',
+            resource_id=form_asset.id,
+            resource_name=f"Schema updated with {len(questions)} questions",
+            request=request
+        )
+
+        return Response({
+            'id': form_asset.id,
+            'title': form_asset.title,
+            'version': form_asset.version,
+            'isDeployed': form_asset.is_deployed,
+            'deployedVersion': form_asset.deployed_version,
+            'deployedAt': form_asset.deployed_at,
+            'updatedAt': form_asset.updated_at,
+            'questions': form_asset.schema_data.get('questions', []),
+            'pages': form_asset.schema_data.get('pages', [])
+        })
+
+class FormDeployView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        project = get_object_or_404(Project, id=pk)
+        form_asset, _ = FormAsset.objects.get_or_create(project=project)
+
+        version_tag = request.data.get('versionTag') or f"v{float(form_asset.version.replace('v', '') or 1.0) + 0.1:.1f}"
+        notes = request.data.get('notes', 'Triển khai biểu mẫu khảo sát thực địa')
+
+        form_asset.is_deployed = True
+        form_asset.deployed_at = timezone.now()
+        form_asset.deployed_version = version_tag
+        form_asset.version = version_tag
+        form_asset.save()
+
+        # Update project status to deployed
+        project.status = 'deployed'
+        project.save(update_fields=['status'])
+
+        # Save snapshot
+        FormAssetVersion.objects.create(
+            form_asset=form_asset,
+            version_tag=version_tag,
+            schema_snapshot=form_asset.schema_data,
+            notes=notes,
+            created_by=request.user
+        )
+
+        AuditEvent.log(
+            user=request.user,
+            action='DEPLOY_FORM',
+            resource_type='FormAsset',
+            resource_id=form_asset.id,
+            resource_name=f"Deployed {project.title} version {version_tag}",
+            request=request
+        )
+
+        return Response({
+            'id': form_asset.id,
+            'title': form_asset.title,
+            'version': form_asset.version,
+            'isDeployed': True,
+            'deployedVersion': version_tag,
+            'deployedAt': form_asset.deployed_at,
+            'updatedAt': form_asset.updated_at,
+            'questions': form_asset.schema_data.get('questions', []),
+            'pages': form_asset.schema_data.get('pages', [])
+        })

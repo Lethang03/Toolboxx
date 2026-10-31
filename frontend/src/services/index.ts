@@ -9,18 +9,21 @@ import {
   mockLibraryService, mockAttachmentService, mockMapService
 } from './mock';
 
-import { realAuthService, realOrgService, realAuditService } from './api';
+import { 
+  realAuthService, realOrgService, realAuditService,
+  realProjectService, realFormService 
+} from './api';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
-// Batch 01 Modules (Integrated with Real Production Django Backend)
+// Batch 01 & Batch 02 Modules (Integrated with Real Production Django Backend)
 export const authService = USE_MOCK ? mockAuthService : realAuthService;
 export const orgService = USE_MOCK ? mockOrgService : realOrgService;
 export const auditService = USE_MOCK ? mockAuditService : realAuditService;
+export const projectService = USE_MOCK ? mockProjectService : realProjectService;
+export const formService = USE_MOCK ? mockFormService : realFormService;
 
 // Remaining Modules (Integrated in subsequent batches)
-export const projectService = mockProjectService;
-export const formService = mockFormService;
 export const submissionService = mockSubmissionService;
 export const reportService = mockReportService;
 export const webhookService = mockWebhookService;

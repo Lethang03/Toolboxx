@@ -1,4 +1,6 @@
 export * from './client';
 export * from './authService';
 export * from './orgService';
+export * from './projectService';
+export * from './formService';
 export * from './auditService';

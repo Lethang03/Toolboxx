@@ -105,3 +105,75 @@ Ghi nhật ký kiểm toán không thể thay đổi đối với toàn bộ cá
 | `user_agent` | TEXT | BLANK=TRUE | Thông tin trình duyệt/thiết bị |
 | `changes` | JSON | BLANK=TRUE, DEFAULT={} | Chi tiết mutation dữ liệu trước và sau |
 | `timestamp` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW_ADD, INDEX | Thời điểm phát sinh sự kiện |
+
+### 7. Bảng `munashi_projects` (Model: `apps.projects.Project`)
+Quản lý các dự án nghiên cứu khảo sát, lĩnh vực hoạt động và trạng thái vòng đời.
+
+| Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | VARCHAR(64) | PRIMARY KEY | Định danh dự án `prj-<uuid12>` |
+| `title` | VARCHAR(255) | NOT NULL | Tên dự án khảo sát |
+| `description` | TEXT | BLANK=TRUE | Mô tả phạm vi và mục tiêu |
+| `sector` | VARCHAR(64) | DEFAULT='agriculture' | Lĩnh vực hoạt động (nông nghiệp, lâm nghiệp, y tế, môi trường...) |
+| `status` | VARCHAR(32) | DEFAULT='draft' | Trạng thái: `draft`, `deployed`, `archived`, `closed` |
+| `organization_id` | VARCHAR(64) | FOREIGN KEY (`munashi_organizations.id`) ON DELETE CASCADE | Tổ chức chủ quản |
+| `owner_id` | VARCHAR(64) | FOREIGN KEY (`munashi_users.id`) ON DELETE CASCADE | Chủ sở hữu dự án |
+| `is_trashed` | BOOLEAN | DEFAULT=FALSE | Đánh dấu xóa tạm thời (Thùng rác) |
+| `trashed_at` | TIMESTAMP WITH TIME ZONE | NULL=TRUE | Thời điểm xóa vào thùng rác |
+| `created_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW_ADD | Thời điểm khởi tạo |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW | Thời điểm cập nhật cuối |
+
+### 8. Bảng `munashi_project_collaborators` (Model: `apps.projects.ProjectCollaborator`)
+Quản lý cộng tác viên dự án với quyền hạn cấp hàng (row-level permissions).
+
+| Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | VARCHAR(64) | PRIMARY KEY | Định danh cộng tác `col-<uuid12>` |
+| `project_id` | VARCHAR(64) | FOREIGN KEY (`munashi_projects.id`) ON DELETE CASCADE | Dự án |
+| `user_id` | VARCHAR(64) | FOREIGN KEY (`munashi_users.id`) ON DELETE CASCADE | Người dùng được chia sẻ |
+| `role` | VARCHAR(32) | NOT NULL, DEFAULT='editor' | Vai trò: `admin`, `editor`, `enumerator`, `viewer` |
+| `row_level` | BOOLEAN | DEFAULT=FALSE | Bật phân quyền theo hàng dữ liệu |
+| `added_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW_ADD | Thời điểm gán quyền |
+
+*Ràng buộc duy nhất:* `UNIQUE(project_id, user_id)`.
+
+### 9. Bảng `munashi_ownership_transfers` (Model: `apps.projects.OwnershipTransferRecord`)
+Ghi nhật ký chuyển giao quyền sở hữu dự án khảo sát.
+
+| Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | VARCHAR(64) | PRIMARY KEY | Định danh chuyển giao `trf-<uuid12>` |
+| `project_id` | VARCHAR(64) | FOREIGN KEY (`munashi_projects.id`) ON DELETE CASCADE | Dự án được chuyển nhượng |
+| `previous_owner_id`| VARCHAR(64) | FOREIGN KEY (`munashi_users.id`) ON DELETE SET_NULL | Chủ sở hữu tiền nhiệm |
+| `new_owner_id` | VARCHAR(64) | FOREIGN KEY (`munashi_users.id`) ON DELETE CASCADE | Chủ sở hữu mới |
+| `reason` | TEXT | BLANK=TRUE | Lý do chuyển giao |
+| `transferred_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW_ADD | Thời điểm giao dịch hoàn tất |
+
+### 10. Bảng `munashi_form_assets` (Model: `apps.projects.FormAsset`)
+Quản lý biểu mẫu khảo sát, cấu trúc câu hỏi JSON schema và trạng thái triển khai.
+
+| Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | VARCHAR(64) | PRIMARY KEY | Định danh biểu mẫu `frm-<uuid12>` |
+| `project_id` | VARCHAR(64) | ONE-TO-ONE (`munashi_projects.id`) ON DELETE CASCADE | Dự án liên kết duy nhất |
+| `title` | VARCHAR(255) | NOT NULL | Tên hiển thị của biểu mẫu |
+| `schema_data` | JSON | NOT NULL, DEFAULT={} | Cấu trúc câu hỏi, điều kiện hiển thị, tính toán |
+| `version` | VARCHAR(32) | DEFAULT='v1.0' | Phiên bản hiện hành |
+| `is_deployed` | BOOLEAN | DEFAULT=FALSE | Trạng thái đã triển khai thu thập |
+| `deployed_at` | TIMESTAMP WITH TIME ZONE | NULL=TRUE | Thời điểm triển khai |
+| `deployed_version` | VARCHAR(32) | BLANK=TRUE | Thẻ phiên bản triển khai cố định |
+| `created_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW_ADD | Thời điểm tạo |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW | Thời điểm cập nhật cuối |
+
+### 11. Bảng `munashi_form_asset_versions` (Model: `apps.projects.FormAssetVersion`)
+Lưu trữ các bản chụp (immutable snapshots) lịch sử phiên bản biểu mẫu khi được triển khai.
+
+| Trường | Kiểu dữ liệu | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | VARCHAR(64) | PRIMARY KEY | Định danh snapshot `ver-<uuid12>` |
+| `form_asset_id` | VARCHAR(64) | FOREIGN KEY (`munashi_form_assets.id`) ON DELETE CASCADE | Biểu mẫu gốc |
+| `version_tag` | VARCHAR(32) | NOT NULL | Thẻ phiên bản (vd: `v1.0`, `v2.1`) |
+| `schema_snapshot` | JSON | NOT NULL | Bản sao toàn vẹn schema tại thời điểm triển khai |
+| `notes` | TEXT | BLANK=TRUE | Ghi chú cập nhật phiên bản |
+| `created_by_id` | VARCHAR(64) | FOREIGN KEY (`munashi_users.id`) ON DELETE SET_NULL | Người thực hiện triển khai |
+| `created_at` | TIMESTAMP WITH TIME ZONE | NOT NULL, AUTO_NOW_ADD | Thời điểm snapshot |

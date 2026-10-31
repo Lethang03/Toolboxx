@@ -89,3 +89,27 @@
 ✅ [PASS] 5.03 Database holds 78 persistent audit events
 ✅ [PASS] 5.04 Post-persistence re-login User B succeeds with HTTP 200 OK
 ```
+
+---
+
+# BÁO CÁO NGHIỆM THU KIỂM THỬ BACKEND ĐỢT 02 (40/40 TESTS PASS)
+
+**Thời điểm thực thi:** 2026-10-31 23:55:02  
+**Môi trường:** Python 3.14.7, Django 6.1.2, Chromium Headless (Playwright Automation)  
+**Địa chỉ dịch vụ:** Backend `http://127.0.0.1:8000`, Frontend `http://127.0.0.1:5173`  
+**Kịch bản thực thi:** `frontend/tests/batch_02_backend_integration_test.mjs`  
+**Kết quả tổng thể:** ✅ **40 / 40 TESTS PASS (100%)**
+
+## BẢNG TỔNG HỢP KẾT QUẢ ĐỢT 02
+| Nhóm Kiểm Thử | Số Bài Test | Kết Quả | Chi Tiết |
+| :--- | :---: | :---: | :--- |
+| **Section 0: Auth Setup** | 1 | **PASS (1/1)** | Xác thực admin lấy Bearer token |
+| **Section 1: Module 04 — Project Management (API)** | 24 | **PASS (24/24)** | Danh sách dự án, Tạo dự án, Chi tiết theo ID, Sửa thông tin, Nhân bản dự án (Clone), Xóa tạm vào thùng rác, Khôi phục thùng rác, Thêm cộng tác viên phân quyền hàng (row-level), Chuyển quyền sở hữu |
+| **Section 2: Module 05 — Form Asset & Versioning (API)** | 7 | **PASS (7/7)** | Truy xuất Schema, Cập nhật câu hỏi phức tạp (select_one, decimal, geopoint), Triển khai biểu mẫu (Deploy), Lưu snapshot cố định (v2.1) |
+| **Section 3: Real Browser UI Integration (Playwright)** | 4 | **PASS (4/4)** | Load dự án lên Dashboard, Modal tạo dự án mới, Chuyển hướng tới trang chi tiết, Render nút Form Builder "Thêm câu hỏi" |
+| **Section 4: Database Durability & Persistence** | 4 | **PASS (4/4)** | Lưu trữ bền vững (9 Dự án, 9 Biểu mẫu, 3 Bản chụp phiên bản, 3 Quyền cộng tác viên) |
+| **TỔNG CỘNG ĐỢT 02** | **40** | **PASS (40/40)** | **100% ĐẠT TIÊU CHUẨN NGHIỆM THU** |
+
+## TỔNG KẾT TOÀN DIỆN LŨY KẾ (ĐỢT 01 + ĐỢT 02)
+- **Tổng số kịch bản kiểm thử đã thực thi và nghiệm thu:** **94 / 94 TESTS PASS (100%)**
+- **Độ tin cậy hệ thống:** 100% kịch bản chạy trên trình duyệt Chromium thực tế và API Django thực tế.
