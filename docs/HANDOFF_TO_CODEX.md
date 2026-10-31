@@ -137,3 +137,18 @@ Khi người dùng ra chỉ thị bắt đầu triển khai Backend:
 20. `docs/MAP_API_CONFIGURATION.md`: Hướng dẫn cấu hình `VITE_GOOGLE_MAPS_API_KEY`, `VITE_GOOGLE_MAPS_MAP_ID`, hạn mức ngân sách và cơ chế fallback an toàn.
 21. `docs/MAP_BEFORE_AFTER.md`: Báo cáo so sánh trực quan Before / After kèm 6 ảnh chụp màn hình đối chứng.
 
+### 4.4. Hồ sơ Nghiệm thu Toàn diện & Bàn giao Hệ thống (Full System Acceptance & Handoff)
+22. `docs/FULL_FRONTEND_AUDIT_REPORT.md`: Báo cáo tổng thể kiểm toán toàn bộ 19 module và 328 bài kiểm thử Playwright đạt 100% PASS.
+23. `docs/MODULE_TEST_MATRIX.md`: Ma trận kiểm thử chi tiết 19 module theo từng đợt phát triển.
+24. `docs/E2E_TEST_REPORT.md`: Báo cáo chạy 5 kịch bản tích hợp liên hoàn toàn hệ thống (E2E-01 đến E2E-05).
+25. `docs/FORM_ENGINE_COMPATIBILITY_REPORT.md`: Báo cáo tính tương thích chuyên sâu với mã nguồn KoboToolbox / XLSForm / ODK.
+26. `docs/GOOGLE_MAPS_TEST_REPORT.md`: Báo cáo nghiệm thu chức năng GIS theo trải nghiệm Google Maps.
+27. `docs/RESPONSIVE_TEST_REPORT.md`: Báo cáo kiểm thử đáp ứng trên 3 dải độ phân giải (Desktop, Tablet, Mobile).
+28. `docs/BUG_FIX_REPORT.md`: Nhật ký phát hiện và khắc phục dứt điểm 8 lỗi giao diện trong quá trình kiểm toán.
+29. `docs/MOCK_DATA_INTEGRITY_REPORT.md`: Báo cáo cấu trúc kho dữ liệu MockStore và lưu trữ bền vững `munashi_toolbox_`.
+30. `docs/BACKEND_HANDOFF_READINESS.md`: Đặc tả kỹ thuật chi tiết các REST API endpoints và dịch vụ Celery/PostGIS bàn giao cho Codex.
+31. `docs/REMAINING_WORK.md`: Đánh giá ranh giới phạm vi công việc còn lại (hoàn toàn thuộc về Backend và DevOps).
+32. `docs/FULL_FRONTEND_TEST_PROGRESS.md`: Bảng theo dõi tiến độ tổng thể cập nhật 328/328 tests PASSED.
+33. `docs/FRONTEND_BATCH_PROGRESS.md`: Bảng theo dõi tiến độ 7 đợt cập nhật 100% COMPLETED.
+
+
