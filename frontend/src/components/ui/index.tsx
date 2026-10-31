@@ -214,12 +214,14 @@ export const Drawer: React.FC<DrawerProps> = ({
 // CARD
 // ------------------------------------------------------------------------------
 
-export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({
+export const Card: React.FC<{ children: React.ReactNode; className?: string; id?: string; onClick?: () => void }> = ({
   children,
   className = '',
+  id,
+  onClick,
 }) => {
   return (
-    <div className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 ${className}`}>
+    <div id={id} onClick={onClick} className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 ${className}`}>
       {children}
     </div>
   );

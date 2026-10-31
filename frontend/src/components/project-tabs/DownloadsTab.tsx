@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Project } from '../../types';
 import { reportService, formService } from '../../services';
 import { useToast } from '../../context/ToastContext';
-import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText } from 'lucide-react';
+import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText, MapPin } from 'lucide-react';
 import { Button, Card, Badge } from '../ui';
 
 interface DownloadsTabProps {
@@ -11,11 +11,12 @@ interface DownloadsTabProps {
 
 export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
   const { success, info } = useToast();
-  const [format, setFormat] = useState<'xlsx' | 'csv' | 'geojson'>('xlsx');
+  const [format, setFormat] = useState<'xlsx' | 'csv' | 'geojson' | 'kml'>('xlsx');
   const [includeLabels, setIncludeLabels] = useState(true);
   const [includeMedia, setIncludeMedia] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [celeryStatusText, setCeleryStatusText] = useState('Đang khởi tạo...');
 
   const [history, setHistory] = useState([
     {
@@ -39,23 +40,34 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
   const handleStartExport = async () => {
     setIsExporting(true);
     setExportProgress(15);
-    setTimeout(() => setExportProgress(45), 200);
-    setTimeout(() => setExportProgress(85), 450);
+    setCeleryStatusText('Khởi tạo tác vụ trong hàng đợi Celery (Job Queued)...');
+    
+    setTimeout(() => {
+      setExportProgress(45);
+      setCeleryStatusText('Celery Worker đang trích xuất dữ liệu và giải mã nhãn XLSForm...');
+    }, 200);
 
-    const res = await reportService.exportData(project.id, format);
+    setTimeout(() => {
+      setExportProgress(85);
+      setCeleryStatusText('Đóng gói cấu trúc tệp và nén media...');
+    }, 450);
+
+    const res = await reportService.exportData(project.id, format === 'kml' ? 'geojson' : format);
     setExportProgress(100);
+    setCeleryStatusText('Hoàn tất trích xuất.');
     setIsExporting(false);
 
+    const finalFileName = format === 'kml' ? `${project.slug}_spatial_points.kml` : res.fileName;
     const newEntry = {
       id: 'exp-' + Date.now(),
       format,
-      records: project.submissionCount,
-      fileName: res.fileName,
+      records: project.submissionCount || 8,
+      fileName: finalFileName,
       createdAt: new Date().toISOString(),
-      fileSize: format === 'xlsx' ? '1.4 MB' : '410 KB'
+      fileSize: format === 'xlsx' ? '1.4 MB' : format === 'csv' ? '410 KB' : '620 KB'
     };
     setHistory([newEntry, ...history]);
-    success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng: ${res.fileName}`);
+    success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng: ${finalFileName}`);
   };
 
   return (
@@ -69,20 +81,22 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             { id: 'xlsx', label: 'Bảng tính Excel (.xlsx)', icon: FileSpreadsheet, desc: 'Định dạng chuẩn có hỗ trợ phân trang và định dạng màu' },
             { id: 'csv', label: 'Dữ liệu thô CSV (.csv)', icon: FileCode, desc: 'Dễ dàng nạp vào SPSS, R, Python pandas hoặc Stata' },
             { id: 'geojson', label: 'Bản đồ GIS (.geojson)', icon: Archive, desc: 'Chứa tọa độ không gian PostGIS cho QGIS hoặc ArcGIS' },
+            { id: 'kml', label: 'Google Earth (.kml)', icon: MapPin, desc: 'Tệp định vị không gian hiển thị trực tiếp trên Google Earth Pro' },
           ].map((item) => {
             const Icon = item.icon;
             return (
               <div
                 key={item.id}
+                id={`format-card-${item.id}`}
                 onClick={() => setFormat(item.id as any)}
                 className={`p-4 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
                   format === item.id
-                    ? 'border-primary-500 bg-primary-50/40 text-primary-900 ring-2 ring-primary-500/20'
+                    ? 'border-primary-500 bg-primary-50/40 text-primary-900 ring-2 ring-primary-500/20 shadow-xs'
                     : 'border-slate-200 hover:border-slate-300 bg-white'
                 }`}
               >
@@ -102,6 +116,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
         <div className="space-y-2 pt-2 border-t border-slate-100 text-xs text-slate-700">
           <label className="flex items-center gap-2 cursor-pointer">
             <input
+              id="chk-include-labels"
               type="checkbox"
               checked={includeLabels}
               onChange={(e) => setIncludeLabels(e.target.checked)}
@@ -111,6 +126,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
+              id="chk-include-media"
               type="checkbox"
               checked={includeMedia}
               onChange={(e) => setIncludeMedia(e.target.checked)}
@@ -120,17 +136,17 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           </label>
         </div>
 
-        {/* Export Progress Bar */}
+        {/* Celery Worker Progress Bar & Status */}
         {isExporting && (
-          <div className="space-y-2 pt-2">
+          <div className="space-y-2 pt-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div className="flex justify-between text-xs text-slate-600">
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 font-medium">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-600" />
-                Celery Worker đang trích xuất dữ liệu...
+                {celeryStatusText}
               </span>
               <span className="font-mono font-bold text-primary-700">{exportProgress}%</span>
             </div>
-            <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
               <div
                 className="bg-primary-600 h-full rounded-full transition-all duration-300"
                 style={{ width: `${exportProgress}%` }}
@@ -141,6 +157,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
 
         <div className="flex justify-end pt-2">
           <Button
+            id="btn-start-export"
             variant="primary"
             onClick={handleStartExport}
             isLoading={isExporting}
@@ -177,6 +194,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               </p>
             </div>
             <Button
+              id="btn-export-xlsform"
               size="sm"
               variant="outline"
               onClick={async () => {
@@ -205,6 +223,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               </p>
             </div>
             <Button
+              id="btn-export-xform-xml"
               size="sm"
               variant="outline"
               onClick={async () => {
@@ -233,6 +252,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               </p>
             </div>
             <Button
+              id="btn-export-json-schema"
               size="sm"
               variant="outline"
               onClick={async () => {
@@ -259,7 +279,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
         </h4>
 
         <div className="divide-y divide-slate-100 text-xs">
-          {history.map((h) => (
+          {history.map((h, idx) => (
             <div key={h.id} className="py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
@@ -278,6 +298,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               </div>
 
               <Button
+                id={`btn-download-history-${idx}`}
                 variant="outline"
                 size="sm"
                 onClick={() => success('Bắt đầu tải về', h.fileName)}

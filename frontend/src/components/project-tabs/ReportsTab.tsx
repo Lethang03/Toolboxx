@@ -1,15 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Project } from '../../types';
 import { reportService } from '../../services';
-import { BarChart3, PieChart, TrendingUp, Users, CheckCircle2, Droplets, Sprout } from 'lucide-react';
-import { Card } from '../ui';
+import { useToast } from '../../context/ToastContext';
+import { 
+  BarChart3, PieChart, TrendingUp, Users, CheckCircle2, 
+  Droplets, Sprout, Filter, Calendar, Printer, FileDown, Layers 
+} from 'lucide-react';
+import { Card, Button, Badge } from '../ui';
 
 interface ReportsTabProps {
   project: Project;
 }
 
 export const ReportsTab: React.FC<ReportsTabProps> = ({ project }) => {
-  const [metrics, setMetrics] = useState({
+  const { success, info } = useToast();
+
+  const [dateRange, setDateRange] = useState<'all' | '7d' | '30d' | 'quarter'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'submitted' | 'rejected'>('all');
+
+  const [rawMetrics, setRawMetrics] = useState({
     totalSubmissions: 0,
     approvedCount: 0,
     rejectedCount: 0,
@@ -26,58 +35,168 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ project }) => {
   });
 
   useEffect(() => {
-    reportService.getMetricsSummary(project.id).then(setMetrics);
+    reportService.getMetricsSummary(project.id).then(setRawMetrics);
     reportService.getChartData(project.id).then(setCharts);
   }, [project.id]);
 
-  const approvalRate = metrics.totalSubmissions > 0 
-    ? Math.round((metrics.approvedCount / metrics.totalSubmissions) * 100) 
+  // Dynamic cross-filtering simulation based on date range and status filter
+  const filteredMetrics = useMemo(() => {
+    let multiplier = 1;
+    if (dateRange === '7d') multiplier = 0.65;
+    else if (dateRange === '30d') multiplier = 0.85;
+    else if (dateRange === 'quarter') multiplier = 1.0;
+
+    let total = Math.max(1, Math.round(rawMetrics.totalSubmissions * multiplier));
+    let approved = Math.round(rawMetrics.approvedCount * multiplier);
+    let pending = Math.round(rawMetrics.pendingCount * multiplier);
+    let rejected = Math.round(rawMetrics.rejectedCount * multiplier);
+
+    if (statusFilter === 'approved') {
+      total = approved;
+      pending = 0;
+      rejected = 0;
+    } else if (statusFilter === 'submitted') {
+      total = pending;
+      approved = 0;
+      rejected = 0;
+    } else if (statusFilter === 'rejected') {
+      total = rejected;
+      approved = 0;
+      pending = 0;
+    }
+
+    return {
+      totalSubmissions: total,
+      approvedCount: approved,
+      rejectedCount: rejected,
+      pendingCount: pending,
+      avgCompletionTimeMinutes: rawMetrics.avgCompletionTimeMinutes,
+      activeCollectors: rawMetrics.activeCollectors,
+    };
+  }, [rawMetrics, dateRange, statusFilter]);
+
+  const approvalRate = filteredMetrics.totalSubmissions > 0 
+    ? Math.round((filteredMetrics.approvedCount / filteredMetrics.totalSubmissions) * 100) 
     : 0;
 
   const maxTimelineCount = Math.max(...charts.timelineSubmissions.map(d => d.count), 1);
   const maxCropCount = Math.max(...charts.cropDistribution.map(d => d.count), 1);
 
+  const handlePrintReport = () => {
+    success('Đang tạo bản in Báo cáo Tổng hợp...', `munashi_report_${project.slug}.pdf`);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Top Filter & Actions Header */}
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold uppercase tracking-wider">
+            <Filter className="w-3.5 h-3.5 text-primary-600" />
+            <span>Bộ lọc Thống kê:</span>
+          </div>
+
+          {/* Date Range Selector */}
+          <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1">
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              id="report-date-filter"
+              value={dateRange}
+              onChange={(e) => setDateRange(e.target.value as any)}
+              className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">Toàn bộ thời gian</option>
+              <option value="7d">7 ngày gần nhất</option>
+              <option value="30d">30 ngày qua</option>
+              <option value="quarter">Quý 4/2026</option>
+            </select>
+          </div>
+
+          {/* Status Filter */}
+          <select
+            id="report-status-filter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500 font-medium text-slate-700"
+          >
+            <option value="all">Tất cả trạng thái thẩm định</option>
+            <option value="approved">Chỉ phiếu Đã duyệt (Approved)</option>
+            <option value="submitted">Phiếu Chờ thẩm định (Submitted)</option>
+            <option value="rejected">Phiếu Bị từ chối (Rejected)</option>
+          </select>
+        </div>
+
+        {/* Export / Print Report Button */}
+        <div className="flex items-center gap-2">
+          <Button
+            id="btn-export-pdf-report"
+            size="sm"
+            variant="outline"
+            onClick={handlePrintReport}
+            leftIcon={<Printer className="w-3.5 h-3.5 text-slate-600" />}
+            className="text-xs"
+          >
+            Xuất Báo Cáo PDF / In
+          </Button>
+        </div>
+      </div>
+
       {/* Top Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
-            <CheckCircle2 className="w-6 h-6" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {/* Total Submissions Card */}
+        <Card id="metric-total-submissions" className="flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center flex-shrink-0">
+            <Layers className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-500 font-medium">Tỷ lệ Phê duyệt</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{approvalRate}%</div>
+            <div className="text-[11px] text-slate-500 font-medium">Tổng số phiếu</div>
+            <div className="text-xl font-bold text-slate-900 mt-0.5">{filteredMetrics.totalSubmissions}</div>
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
-            <TrendingUp className="w-6 h-6" />
+        {/* Approval Rate Card */}
+        <Card id="metric-approval-rate" className="flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-500 font-medium">Thời gian trung bình</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{metrics.avgCompletionTimeMinutes} <span className="text-xs font-normal text-slate-500">phút/phiếu</span></div>
+            <div className="text-[11px] text-slate-500 font-medium">Tỷ lệ Phê duyệt</div>
+            <div className="text-xl font-bold text-slate-900 mt-0.5">{approvalRate}%</div>
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
-            <Users className="w-6 h-6" />
+        {/* Avg Completion Time Card */}
+        <Card id="metric-avg-time" className="flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+            <TrendingUp className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-500 font-medium">Điều tra viên hoạt động</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{metrics.activeCollectors}</div>
+            <div className="text-[11px] text-slate-500 font-medium">Thời gian trung bình</div>
+            <div className="text-xl font-bold text-slate-900 mt-0.5">
+              {filteredMetrics.avgCompletionTimeMinutes} <span className="text-[10px] font-normal text-slate-500">phút/phiếu</span>
+            </div>
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
-            <BarChart3 className="w-6 h-6" />
+        {/* Active Collectors Card */}
+        <Card id="metric-active-collectors" className="flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+            <Users className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-500 font-medium">Phiếu chờ thẩm định</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{metrics.pendingCount}</div>
+            <div className="text-[11px] text-slate-500 font-medium">Điều tra viên</div>
+            <div className="text-xl font-bold text-slate-900 mt-0.5">{filteredMetrics.activeCollectors} người</div>
+          </div>
+        </Card>
+
+        {/* Pending Submissions Card */}
+        <Card id="metric-pending-count" className="flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
+            <BarChart3 className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-[11px] text-slate-500 font-medium">Chờ thẩm định</div>
+            <div className="text-xl font-bold text-slate-900 mt-0.5">{filteredMetrics.pendingCount} phiếu</div>
           </div>
         </Card>
       </div>
@@ -143,7 +262,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ project }) => {
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
-                      width: `${metrics.totalSubmissions > 0 ? (st.value / metrics.totalSubmissions) * 100 : 0}%`,
+                      width: `${filteredMetrics.totalSubmissions > 0 ? (st.value / filteredMetrics.totalSubmissions) * 100 : 0}%`,
                       backgroundColor: st.color,
                     }}
                   />
@@ -219,4 +338,3 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ project }) => {
     </div>
   );
 };
-
