@@ -70,3 +70,44 @@
   border: none !important;
 }
 
+/* MapLibre GL Popup & Marker Styles */
+.maplibregl-popup {
+  z-index: 500 !important;
+}
+.maplibregl-popup-content {
+  padding: 0 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.18), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  background: #ffffff !important;
+}
+.maplibregl-popup-close-button {
+  top: 8px !important;
+  right: 8px !important;
+  color: #64748b !important;
+  font-size: 16px !important;
+  width: 24px !important;
+  height: 24px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 9999px !important;
+  background: #f1f5f9 !important;
+  border: none !important;
+  cursor: pointer !important;
+  z-index: 10 !important;
+  transition: all 0.15s ease;
+}
+.maplibregl-popup-close-button:hover {
+  color: #0f172a !important;
+  background: #e2e8f0 !important;
+}
+.maplibregl-popup-tip {
+  border-top-color: #ffffff !important;
+}
+.custom-maplibre-marker {
+  cursor: pointer;
+  z-index: 30;
+}
+

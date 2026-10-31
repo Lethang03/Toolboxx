@@ -65,12 +65,12 @@ export class MockMapService implements IMapService {
     const hasKey = Boolean(apiKey && apiKey.trim().length > 0 && !apiKey.includes('YOUR_'));
 
     return {
-      provider: hasKey ? 'google-maps' : 'carto-voyager',
+      provider: hasKey ? 'google-maps' : 'openfreemap',
       hasGoogleApiKey: hasKey,
       googleMapsApiKey: apiKey,
       googleMapsMapId: mapId,
-      defaultCenter: [13.9833, 108.0000],
-      defaultZoom: 13,
+      defaultCenter: [16.04, 107.50], // Center of Vietnam (country-level fallback)
+      defaultZoom: 6,
     };
   }
 }

@@ -17,3 +17,4 @@ urlpatterns = [
     path('<str:pk>/form/', FormSchemaView.as_view(), name='project-form-schema'),
     path('<str:pk>/form/deploy/', FormDeployView.as_view(), name='project-form-deploy'),
 ]
+

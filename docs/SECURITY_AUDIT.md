@@ -39,3 +39,4 @@
 
 ## III. KẾT LUẬN KIỂM TOÁN
 Backend Munashi Toolbox đạt mức độ an toàn cao, không tồn tại lỗ hổng nghiêm trọng (Critical/High), đáp ứng đầy đủ các tiêu chuẩn bảo mật doanh nghiệp.
+

@@ -95,3 +95,4 @@ class OrganizationInvitationSerializer(serializers.ModelSerializer):
 
   def get_inviteLink(self, obj):
     return f'http://127.0.0.1:5173/register?invite_token={obj.token}'
+

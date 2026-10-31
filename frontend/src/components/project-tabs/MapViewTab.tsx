@@ -2,16 +2,19 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { Project, Submission, MapLayer, GisMetrics } from '../../types';
 import { submissionService, mapService } from '../../services';
 import { 
-  MAP_LAYERS, STATUS_CONFIG, clusterSubmissions, createPinHtml, createClusterHtml 
+  MAP_LAYERS, STATUS_CONFIG, clusterSubmissions, createPinHtml, createClusterHtml,
+  calculateDynamicBounds, calculateCentroid, getDirectionsUrl
 } from '../../services/mapService';
 import { 
   MapPin, Navigation, Layers, CheckCircle2, AlertCircle, Search, 
   Compass, Maximize2, Plus, Minus, Crosshair, 
   Copy, ExternalLink, SlidersHorizontal, RefreshCw, X, 
-  Map as MapIcon, Globe, Mountain, ChevronLeft, ChevronRight, Info, Check
+  Map as MapIcon, Globe, ChevronLeft, ChevronRight, Info, Check,
+  Sun, MapPinOff
 } from 'lucide-react';
 import { Button } from '../ui';
-import L from 'leaflet';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 
 interface MapViewTabProps {
   project: Project;
@@ -19,10 +22,9 @@ interface MapViewTabProps {
 
 export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const overlayLayerRef = useRef<L.TileLayer | null>(null);
-  const markersGroupRef = useRef<L.FeatureGroup | null>(null);
+  const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const activePopupRef = useRef<maplibregl.Popup | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
 
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [metrics, setMetrics] = useState<GisMetrics>({
@@ -47,6 +49,7 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showNoGpsModal, setShowNoGpsModal] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
 
   // Load submissions and GIS metrics
   const loadData = useCallback(() => {
@@ -96,124 +99,131 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
     return submissions.filter((sub) => !sub.location || typeof sub.location.latitude !== 'number' || typeof sub.location.longitude !== 'number');
   }, [submissions]);
 
+  // Dynamic centroid and bounds of project
+  const projectCentroid = useMemo(() => {
+    return calculateCentroid(submissions);
+  }, [submissions]);
+
   // Clustered points for current zoom
   const clusteredPoints = useMemo(() => {
     return clusterSubmissions(filteredSubmissions, currentZoom, clusteringEnabled);
   }, [filteredSubmissions, currentZoom, clusteringEnabled]);
 
   // Copy coordinates to clipboard
-  const handleCopyCoords = (lat: number, lng: number) => {
+  const handleCopyCoords = useCallback((lat: number, lng: number) => {
     const text = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
     navigator.clipboard.writeText(text);
     setCopiedCoord(text);
     setTimeout(() => setCopiedCoord(null), 2500);
-  };
-
-  // Google Maps Directions Link
-  const getDirectionsUrl = (lat: number, lng: number) => {
-    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-  };
-
-  // Initialize Map
-  useEffect(() => {
-    if (!mapContainerRef.current) return;
-
-    if (!mapInstanceRef.current) {
-      const config = mapService.getProviderConfig();
-      const map = L.map(mapContainerRef.current, {
-        zoomControl: false, // We use custom Google Maps style controls
-        attributionControl: false,
-      }).setView(config.defaultCenter, config.defaultZoom);
-
-      // Attribution bottom right
-      L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
-
-      // Initial base layer (Carto Voyager - Google Maps aesthetic)
-      const initialLayerDef = MAP_LAYERS[activeLayer];
-      const baseLayer = L.tileLayer(initialLayerDef.url, {
-        maxZoom: initialLayerDef.maxZoom,
-        subdomains: initialLayerDef.subdomains || ['a', 'b', 'c', 'd'],
-        attribution: initialLayerDef.attribution,
-      }).addTo(map);
-
-      tileLayerRef.current = baseLayer;
-
-      // Feature group for markers
-      const markerGroup = L.featureGroup().addTo(map);
-      markersGroupRef.current = markerGroup;
-
-      // Zoom listener
-      map.on('zoomend', () => {
-        setCurrentZoom(map.getZoom());
-      });
-
-      mapInstanceRef.current = map;
-
-      // Invalidate size once DOM settles
-      setTimeout(() => {
-        map.invalidateSize();
-      }, 150);
-    }
-
-    // ResizeObserver ensures container dimension changes (e.g. tabs, window resize) never result in ocean view
-    const ro = new ResizeObserver(() => {
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.invalidateSize();
-      }
-    });
-
-    ro.observe(mapContainerRef.current);
-
-    return () => {
-      ro.disconnect();
-    };
   }, []);
 
-  // Update Tile Layer when activeLayer changes
-  useEffect(() => {
+  // Helper to close any currently active popup
+  const closeActivePopup = useCallback(() => {
+    if (activePopupRef.current) {
+      activePopupRef.current.remove();
+      activePopupRef.current = null;
+    }
+  }, []);
+
+  // Open single popup for selected submission (ensuring only 1 popup exists)
+  const openSinglePopup = useCallback((sub: Submission) => {
     const map = mapInstanceRef.current;
-    if (!map) return;
+    if (!map || !sub.location) return;
 
-    const layerDef = MAP_LAYERS[activeLayer];
+    // 1. Close existing active popup first to prevent overlapping popups
+    closeActivePopup();
 
-    // Remove existing tile layer
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
+    const { latitude, longitude } = sub.location;
+    const statusCfg = STATUS_CONFIG[sub.validationStatus] || STATUS_CONFIG.submitted;
+    const isMobile = window.innerWidth < 768;
+
+    // On mobile viewports (< 768px), we use the bottom sheet instead of crowding the map
+    if (isMobile) {
+      setSelectedSub(sub);
+      return;
     }
-    // Remove existing overlay layer if any
-    if (overlayLayerRef.current) {
-      map.removeLayer(overlayLayerRef.current);
-      overlayLayerRef.current = null;
+
+    // Google Maps Styled Single Popup Card for Desktop
+    const popupContainer = document.createElement('div');
+    popupContainer.className = 'google-maps-popup-card';
+    popupContainer.style.width = '290px';
+    popupContainer.style.padding = '12px 14px';
+    popupContainer.style.fontFamily = 'ui-sans-serif, system-ui, sans-serif';
+    popupContainer.style.color = '#1e293b';
+
+    popupContainer.innerHTML = `
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+        <div>
+          <span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700; background: ${statusCfg.color}18; color: ${statusCfg.color}; border: 1px solid ${statusCfg.color}40;">
+            ${statusCfg.label}
+          </span>
+          <h4 style="margin: 4px 0 0 0; font-size: 14px; font-weight: 700; color: #0f172a; line-height: 1.3;">
+            ${sub.data.household_head || 'Hộ dân khảo sát'}
+          </h4>
+        </div>
+      </div>
+
+      <div style="font-size: 11px; color: #64748b; line-height: 1.5; margin-bottom: 12px; background: #f8fafc; padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
+        <div><strong>ĐTV:</strong> ${sub.data.surveyor_name || 'Nguyễn Văn An'} &bull; ${new Date(sub.submittedAt).toLocaleDateString('vi-VN')}</div>
+        <div><strong>Cây trồng:</strong> ${Array.isArray(sub.data.crops_cultivated) ? sub.data.crops_cultivated.join(', ') : 'Cà phê, Tiêu'}</div>
+        <div><strong>Nguồn nước:</strong> ${sub.data.water_source_main || 'Giếng khoan / Suối'}</div>
+        <div style="margin-top: 4px; font-family: ui-monospace, monospace; color: #0284c7; font-weight: 600;">
+          📍 ${latitude.toFixed(5)}, ${longitude.toFixed(5)} ${sub.location?.accuracy ? `(±${sub.location.accuracy}m)` : ''}
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 6px;">
+        <a href="${getDirectionsUrl(latitude, longitude)}" target="_blank" rel="noopener noreferrer" style="flex: 1; text-align: center; background: #1a73e8; color: #ffffff; text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">
+          🧭 Chỉ đường (Google Maps)
+        </a>
+        <button id="single-copy-coord-btn" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
+          📋 Sao chép
+        </button>
+      </div>
+    `;
+
+    const copyBtn = popupContainer.querySelector('#single-copy-coord-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        handleCopyCoords(latitude, longitude);
+        copyBtn.textContent = '✓ Đã chép';
+        setTimeout(() => {
+          copyBtn.textContent = '📋 Sao chép';
+        }, 2000);
+      });
     }
 
-    // Add new base layer
-    const newBaseLayer = L.tileLayer(layerDef.url, {
-      maxZoom: layerDef.maxZoom,
-      subdomains: layerDef.subdomains || ['a', 'b', 'c', 'd'],
-      attribution: layerDef.attribution,
-    }).addTo(map);
-    tileLayerRef.current = newBaseLayer;
+    const popup = new maplibregl.Popup({
+      closeButton: true,
+      closeOnClick: true,
+      offset: [0, -36],
+      maxWidth: '320px',
+      className: 'munashi-clean-popup',
+    })
+      .setLngLat([longitude, latitude])
+      .setDOMContent(popupContainer)
+      .addTo(map);
 
-    // Add overlay if hybrid
-    if (layerDef.overlayUrl) {
-      const overlay = L.tileLayer(layerDef.overlayUrl, {
-        maxZoom: layerDef.maxZoom,
-        subdomains: layerDef.subdomains || ['a', 'b', 'c', 'd'],
-      }).addTo(map);
-      overlayLayerRef.current = overlay;
-    }
-  }, [activeLayer]);
+    popup.on('close', () => {
+      setSelectedSub(null);
+      activePopupRef.current = null;
+    });
 
-  // Function to fly map to coordinates and select submission
+    activePopupRef.current = popup;
+    setSelectedSub(sub);
+  }, [closeActivePopup, handleCopyCoords]);
+
+  // Function to fly map to coordinates and open single popup
   const focusSubmission = useCallback((sub: Submission) => {
     if (!sub.location || !mapInstanceRef.current) return;
-    setSelectedSub(sub);
     const { latitude, longitude } = sub.location;
-    mapInstanceRef.current.flyTo([latitude, longitude], 15, {
-      animate: true,
-      duration: 0.8,
+    mapInstanceRef.current.flyTo({
+      center: [longitude, latitude],
+      zoom: Math.max(mapInstanceRef.current.getZoom(), 15),
+      duration: 800,
     });
-  }, []);
+    openSinglePopup(sub);
+  }, [openSinglePopup]);
 
   // Fit bounds to filtered submissions
   const fitAllMarkers = useCallback(() => {
@@ -221,30 +231,32 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
     if (!map) return;
 
     if (filteredSubmissions.length === 0) {
-      const config = mapService.getProviderConfig();
-      map.setView(config.defaultCenter, config.defaultZoom);
+      map.flyTo({ center: [projectCentroid[1], projectCentroid[0]], zoom: 12, duration: 800 });
       return;
     }
 
-    const bounds = L.latLngBounds([]);
+    const bounds = new maplibregl.LngLatBounds();
     filteredSubmissions.forEach((s) => {
       if (s.location) {
-        bounds.extend([s.location.latitude, s.location.longitude]);
+        bounds.extend([s.location.longitude, s.location.latitude]);
       }
     });
 
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, { padding: 60, maxZoom: 16, duration: 800 });
     }
-  }, [filteredSubmissions]);
+  }, [filteredSubmissions, projectCentroid]);
 
-  // Reset to default center
+  // Reset to project centroid
   const resetView = useCallback(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    const config = mapService.getProviderConfig();
-    map.flyTo(config.defaultCenter, config.defaultZoom, { duration: 0.8 });
-  }, []);
+    map.flyTo({
+      center: [projectCentroid[1], projectCentroid[0]],
+      zoom: filteredSubmissions.length > 0 ? 13 : 6,
+      duration: 800,
+    });
+  }, [filteredSubmissions.length, projectCentroid]);
 
   // Geolocation: My Location
   const locateMe = useCallback(() => {
@@ -258,7 +270,11 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
         setIsLocating(false);
         const { latitude, longitude } = pos.coords;
         if (mapInstanceRef.current) {
-          mapInstanceRef.current.flyTo([latitude, longitude], 15);
+          mapInstanceRef.current.flyTo({
+            center: [longitude, latitude],
+            zoom: 15,
+            duration: 800,
+          });
         }
       },
       (err) => {
@@ -269,36 +285,114 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
     );
   }, []);
 
-  // Render Markers and Clusters
+  // Initialize MapLibre GL JS Map
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+    if (mapInstanceRef.current) return;
+
+    const initialDef = MAP_LAYERS[activeLayer];
+    const initialStyle = initialDef.styleUrl || initialDef.styleObject;
+
+    const map = new maplibregl.Map({
+      container: mapContainerRef.current,
+      style: initialStyle,
+      center: [projectCentroid[1], projectCentroid[0]],
+      zoom: 13,
+      attributionControl: false,
+    });
+
+    // Add Attribution Control bottom-right (legal OpenFreeMap / OSM / Esri attribution)
+    map.addControl(
+      new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution: 'Munashi GIS &bull; OpenFreeMap &bull; Esri',
+      }),
+      'bottom-right'
+    );
+
+    mapInstanceRef.current = map;
+    setMapReady(true);
+
+    map.on('load', () => {
+      map.resize();
+    });
+
+    map.on('zoomend', () => {
+      setCurrentZoom(map.getZoom());
+    });
+
+    // Clicking anywhere on map background closes active popup and deselects
+    map.on('click', (e) => {
+      const target = e.originalEvent.target as HTMLElement;
+      if (!target.closest('.custom-maplibre-marker') && !target.closest('.maplibregl-popup')) {
+        closeActivePopup();
+        setSelectedSub(null);
+      }
+    });
+
+    // ResizeObserver ensures container dimension changes (e.g. tabs, window resize) never cause blank canvas
+    const ro = new ResizeObserver(() => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.resize();
+      }
+    });
+    ro.observe(mapContainerRef.current);
+
+    return () => {
+      ro.disconnect();
+      closeActivePopup();
+      map.remove();
+      mapInstanceRef.current = null;
+      setMapReady(false);
+    };
+  }, []);
+
+  // Update style when activeLayer changes
   useEffect(() => {
     const map = mapInstanceRef.current;
-    const group = markersGroupRef.current;
-    if (!map || !group) return;
+    if (!map) return;
 
-    group.clearLayers();
+    const layerDef = MAP_LAYERS[activeLayer];
+    const newStyle = layerDef.styleUrl || layerDef.styleObject;
+    if (newStyle) {
+      map.setStyle(newStyle);
+    }
+  }, [activeLayer]);
 
+  // Render Markers and Clusters on the MapLibre instance
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+
+    // 1. Remove all old markers
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+
+    // 2. Render new clustered markers
     clusteredPoints.forEach((point) => {
       if (point.isCluster) {
         // Render Cluster Badge
-        const clusterIcon = L.divIcon({
-          html: createClusterHtml(point.count),
-          className: 'custom-leaflet-marker',
-          iconSize: [44, 44],
-          iconAnchor: [22, 22],
-        });
+        const el = document.createElement('div');
+        el.className = 'custom-maplibre-marker custom-cluster-marker';
+        el.innerHTML = createClusterHtml(point.count);
+        el.style.cursor = 'pointer';
 
-        const clusterMarker = L.marker([point.latitude, point.longitude], {
-          icon: clusterIcon,
-        }).addTo(group);
-
-        clusterMarker.on('click', () => {
-          // Calculate bounds of submissions in this cluster and zoom in
-          const clusterBounds = L.latLngBounds([]);
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeActivePopup();
+          // Zoom into cluster bounds
+          const bounds = new maplibregl.LngLatBounds();
           point.submissions.forEach((s) => {
-            if (s.location) clusterBounds.extend([s.location.latitude, s.location.longitude]);
+            if (s.location) bounds.extend([s.location.longitude, s.location.latitude]);
           });
-          map.fitBounds(clusterBounds, { padding: [50, 50], maxZoom: 16 });
+          map.fitBounds(bounds, { padding: 50, maxZoom: 16, duration: 600 });
         });
+
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([point.longitude, point.latitude])
+          .addTo(map);
+
+        markersRef.current.push(marker);
       } else {
         // Render Individual Point Pin
         const sub = point.submission;
@@ -306,84 +400,41 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
 
         const isSelected = selectedSub?.id === sub.id;
         const statusCfg = STATUS_CONFIG[sub.validationStatus] || STATUS_CONFIG.submitted;
-        const pinHtml = createPinHtml(statusCfg.color, isSelected);
+        const el = document.createElement('div');
+        el.className = 'custom-maplibre-marker custom-pin-marker';
+        el.innerHTML = createPinHtml(statusCfg.color, isSelected);
+        el.style.cursor = 'pointer';
 
-        const pinIcon = L.divIcon({
-          html: pinHtml,
-          className: 'custom-leaflet-marker',
-          iconSize: [32, 40],
-          iconAnchor: [16, 40],
-          popupAnchor: [0, -36],
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openSinglePopup(sub);
         });
 
-        const marker = L.marker([point.latitude, point.longitude], {
-          icon: pinIcon,
-          zIndexOffset: isSelected ? 1000 : 0,
-        }).addTo(group);
+        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([point.longitude, point.latitude])
+          .addTo(map);
 
-        // Google Maps Styled Popup Card
-        const popupContent = `
-          <div style="width: 280px; padding: 14px; font-family: ui-sans-serif, system-ui, sans-serif; color: #1e293b;">
-            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
-              <div>
-                <span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700; background: ${statusCfg.color}15; color: ${statusCfg.color}; border: 1px solid ${statusCfg.color}40;">
-                  ${statusCfg.label}
-                </span>
-                <h4 style="margin: 4px 0 0 0; font-size: 14px; font-weight: 700; color: #0f172a; line-height: 1.3;">
-                  ${sub.data.household_head || 'Hộ dân khảo sát'}
-                </h4>
-              </div>
-            </div>
-
-            <div style="font-size: 11px; color: #64748b; line-height: 1.5; margin-bottom: 12px; background: #f8fafc; padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
-              <div><strong>ĐTV:</strong> ${sub.data.surveyor_name || 'Nguyễn Văn An'} &bull; ${new Date(sub.submittedAt).toLocaleDateString('vi-VN')}</div>
-              <div><strong>Cây trồng:</strong> ${Array.isArray(sub.data.crops_cultivated) ? sub.data.crops_cultivated.join(', ') : 'Cà phê, Tiêu'}</div>
-              <div><strong>Nguồn nước:</strong> ${sub.data.water_source_main || 'Giếng khoan / Suối'}</div>
-              <div style="margin-top: 4px; font-family: ui-monospace, monospace; color: #0284c7; font-weight: 600;">
-                📍 ${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)} ${sub.location?.accuracy ? `(±${sub.location.accuracy}m)` : ''}
-              </div>
-            </div>
-
-            <div style="display: flex; gap: 6px;">
-              <a href="${getDirectionsUrl(point.latitude, point.longitude)}" target="_blank" rel="noopener noreferrer" style="flex: 1; text-align: center; background: #1a73e8; color: #ffffff; text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">
-                🧭 Chỉ đường (Google Maps)
-              </a>
-              <button id="copy-coord-btn-${sub.id}" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
-                📋 Sao chép
-              </button>
-            </div>
-          </div>
-        `;
-
-        marker.bindPopup(popupContent, {
-          className: 'google-maps-popup',
-          closeButton: true,
-          maxWidth: 320,
-        });
-
-        marker.on('popupopen', () => {
-          setSelectedSub(sub);
-          const copyBtn = document.getElementById(`copy-coord-btn-${sub.id}`);
-          if (copyBtn) {
-            copyBtn.onclick = () => handleCopyCoords(point.latitude, point.longitude);
-          }
-        });
-
-        marker.on('click', () => {
-          setSelectedSub(sub);
-        });
-
-        if (isSelected) {
-          marker.openPopup();
-        }
+        markersRef.current.push(marker);
       }
     });
 
-    // Auto fit bounds on initial load if not already moved
+    // Auto fit bounds on initial load if we have submissions
     if (filteredSubmissions.length > 0 && currentZoom === 13) {
       fitAllMarkers();
     }
-  }, [clusteredPoints, selectedSub, filteredSubmissions.length]);
+  }, [clusteredPoints, selectedSub?.id, filteredSubmissions.length, mapReady, closeActivePopup, openSinglePopup, fitAllMarkers]);
+
+  // Derived survey area description
+  const areaDescription = useMemo(() => {
+    if (filteredSubmissions.length === 0) return 'Chưa có tọa độ GPS';
+    const lat = projectCentroid[0];
+    const lng = projectCentroid[1];
+    // Check if approximate Central Highlands / Gia Lai region
+    if (lat >= 13.0 && lat <= 15.0 && lng >= 107.0 && lng <= 109.0) {
+      return 'Gia Lai, Tây Nguyên';
+    }
+    return `Khu vực: ${lat.toFixed(2)}°B, ${lng.toFixed(2)}°Đ`;
+  }, [filteredSubmissions.length, projectCentroid]);
 
   return (
     <div className="space-y-4">
@@ -477,9 +528,9 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
           </div>
 
           <div className="flex items-center gap-2 pl-1">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+            <div className={`w-2 h-2 rounded-full ${filteredSubmissions.length > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`}></div>
             <span className="font-semibold text-slate-700">
-              Khu vực khảo sát: <strong className="text-slate-900">Gia Lai, Tây Nguyên</strong>
+              Khu vực khảo sát: <strong className="text-slate-900">{areaDescription}</strong>
             </span>
           </div>
         </div>
@@ -498,19 +549,19 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
             </span>
           </div>
 
-          {/* Provider Badge */}
+          {/* Provider Badge: OpenFreeMap + MapLibre GL */}
           <button
             onClick={() => setShowConfigModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 bg-primary-50 hover:bg-primary-100 border border-primary-200 text-primary-700 rounded-lg text-[11px] font-semibold transition"
+            className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-lg text-[11px] font-semibold transition"
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>Nguồn: Google Maps Style (CARTO)</span>
-            <SlidersHorizontal className="w-3 h-3 ml-0.5 text-primary-500" />
+            <span>Bản đồ: OpenFreeMap &bull; 0₫ Keyless</span>
+            <SlidersHorizontal className="w-3 h-3 ml-0.5 text-emerald-600" />
           </button>
         </div>
       </div>
 
-      {/* 3. MAIN WORKSPACE: 2 COLUMNS (SIDEBAR + GOOGLE MAPS CANVAS) */}
+      {/* 3. MAIN WORKSPACE: 2 COLUMNS (SIDEBAR + MAPLIBRE GL CANVAS) */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs flex flex-col sm:flex-row relative min-h-[640px]">
         {/* LEFT SIDEBAR: SEARCH, FILTERS & SUBMISSION LIST */}
         <div 
@@ -581,7 +632,7 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
           <div className="flex-1 overflow-y-auto max-h-[520px] p-2 space-y-2">
             {filteredSubmissions.length === 0 ? (
               <div className="text-center py-10 px-4 text-xs text-slate-500 space-y-2">
-                <MapPin className="w-8 h-8 mx-auto text-slate-300" />
+                <MapPinOff className="w-8 h-8 mx-auto text-slate-300" />
                 <p className="font-semibold text-slate-700">Không tìm thấy điểm tọa độ phù hợp</p>
                 <p className="text-[11px]">Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc.</p>
                 <button
@@ -662,14 +713,39 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
         <div className={`flex-1 relative min-h-[580px] h-[640px] ${mobileTab === 'map' ? 'block' : 'hidden sm:block'}`}>
           <div ref={mapContainerRef} className="w-full h-full" style={{ height: '640px', width: '100%' }} />
 
-          {/* FLOATING TOP-RIGHT: GOOGLE MAPS STYLE MAP TYPE SWITCHER */}
+          {/* EMPTY STATE OVERLAY (When project has zero GPS points) */}
+          {filteredSubmissions.length === 0 && (
+            <div className="absolute inset-0 pointer-events-none z-[300] flex items-center justify-center p-6">
+              <div className="bg-white/95 backdrop-blur-md p-6 rounded-2xl shadow-xl border border-slate-200 max-w-md w-full text-center space-y-3 pointer-events-auto">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 mx-auto flex items-center justify-center">
+                  <MapPinOff className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">Chưa có dữ liệu vị trí GPS thực địa</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Dự án <strong>"{project.title}"</strong> hiện có {metrics.totalCount} bản ghi nhưng chưa có phiếu nào chứa tọa độ GPS.
+                  Khi điều tra viên thu thập phiếu có định vị hoặc nhập tọa độ, bản đồ sẽ tự động định vị tại đây.
+                </p>
+                <div className="pt-2 flex justify-center gap-2">
+                  <button
+                    onClick={() => setShowNoGpsModal(true)}
+                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+                  >
+                    Xem {metrics.withoutGpsCount} bản ghi chưa có GPS
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* FLOATING TOP-RIGHT: MAP STYLE SWITCHER (OpenFreeMap + Esri Satellite) */}
           <div className="absolute top-3 right-3 z-[400] flex items-center gap-1 bg-white/95 backdrop-blur-sm p-1 rounded-xl shadow-md border border-slate-200 text-xs">
             {(
               [
                 { id: 'roadmap', label: 'Bản đồ', icon: MapIcon },
                 { id: 'satellite', label: 'Vệ tinh', icon: Globe },
                 { id: 'hybrid', label: 'Hỗn hợp', icon: Layers },
-                { id: 'terrain', label: 'Địa hình', icon: Mountain },
+                { id: 'bright', label: 'Chi tiết', icon: Compass },
+                { id: 'positron', label: 'Sáng', icon: Sun },
               ] as const
             ).map((layer) => {
               const Icon = layer.icon;
@@ -707,7 +783,7 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
             </button>
           </div>
 
-          {/* FLOATING BOTTOM-RIGHT: GOOGLE MAPS NAVIGATION CONTROLS */}
+          {/* FLOATING BOTTOM-RIGHT: NAVIGATION CONTROLS */}
           <div className="absolute bottom-6 right-3 z-[400] flex flex-col gap-2">
             {/* Geolocation Button */}
             <button
@@ -729,11 +805,11 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
               <Maximize2 className="w-4 h-4" />
             </button>
 
-            {/* Reset View */}
+            {/* Reset View to Centroid */}
             <button
               onClick={resetView}
               className="w-9 h-9 rounded-lg bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 hover:text-primary-600 transition"
-              title="Về tâm khảo sát Gia Lai"
+              title="Về tâm khảo sát dự án"
             >
               <Compass className="w-4 h-4" />
             </button>
@@ -757,10 +833,12 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
             </div>
           </div>
 
-          {/* FLOATING BOTTOM-LEFT: SELECTED SUBMISSION CARD OVERLAY (GOOGLE MAPS INFO CARD) */}
+          {/* MOBILE SLIDE-UP BOTTOM SHEET (When selectedSub is active on screens < 768px) */}
           {selectedSub && selectedSub.location && (
-            <div className="absolute bottom-6 left-3 z-[400] max-w-sm w-full bg-white/95 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-slate-200 text-xs space-y-3 animate-fade-in">
-              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+            <div className="sm:hidden absolute inset-x-0 bottom-0 z-[500] bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 p-4 space-y-3 animate-slide-up">
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-1"></div>
+              
+              <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 mb-1">
                     <span
@@ -778,19 +856,22 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
                       {selectedSub.submissionUuid.substring(0, 8)}...
                     </span>
                   </div>
-                  <h4 className="text-sm font-bold text-slate-900 leading-tight">
+                  <h4 className="text-base font-bold text-slate-900 leading-tight">
                     {selectedSub.data.household_head || 'Hộ dân khảo sát'}
                   </h4>
                 </div>
                 <button
-                  onClick={() => setSelectedSub(null)}
-                  className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                  onClick={() => {
+                    setSelectedSub(null);
+                    closeActivePopup();
+                  }}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 bg-slate-100"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                 <div>
                   <span className="text-slate-400 block text-[10px]">ĐIỀU TRA VIÊN</span>
                   <strong className="text-slate-800">{selectedSub.data.surveyor_name || 'Nguyễn Văn An'}</strong>
@@ -800,49 +881,37 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
                   <strong className="text-slate-800">{new Date(selectedSub.submittedAt).toLocaleDateString('vi-VN')}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px]">DIỆN TÍCH CANH TÁC</span>
+                  <span className="text-slate-400 block text-[10px]">CÂY TRỒNG</span>
                   <strong className="text-slate-800">
-                    {selectedSub.data.farming_area ? `${selectedSub.data.farming_area} m²` : 'Không có'}
+                    {Array.isArray(selectedSub.data.crops_cultivated) ? selectedSub.data.crops_cultivated.join(', ') : 'Cà phê, Tiêu'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px]">NGUỒN NƯỚC</span>
-                  <strong className="text-slate-800">{selectedSub.data.water_source_main || '—'}</strong>
+                  <span className="text-slate-400 block text-[10px]">TỌA ĐỘ GPS</span>
+                  <strong className="text-primary-700 font-mono">
+                    {selectedSub.location.latitude.toFixed(5)}, {selectedSub.location.longitude.toFixed(5)}
+                  </strong>
                 </div>
               </div>
 
-              {/* Coordinates bar */}
-              <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 flex items-center justify-between font-mono text-[11px] text-primary-700">
-                <span className="flex items-center gap-1 font-semibold">
-                  📍 {selectedSub.location.latitude.toFixed(6)}, {selectedSub.location.longitude.toFixed(6)}
-                </span>
-                <button
-                  onClick={() => handleCopyCoords(selectedSub.location!.latitude, selectedSub.location!.longitude)}
-                  className="px-2 py-0.5 bg-white border border-slate-200 rounded text-slate-700 hover:bg-slate-100 flex items-center gap-1 text-[10px] font-sans font-medium"
-                >
-                  {copiedCoord ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedCoord ? 'Đã chép' : 'Chép'}</span>
-                </button>
-              </div>
-
-              {/* Actions CTA */}
+              {/* Actions */}
               <div className="flex items-center gap-2 pt-1">
                 <a
                   href={getDirectionsUrl(selectedSub.location.latitude, selectedSub.location.longitude)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 py-1.5 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg font-semibold text-center flex items-center justify-center gap-1.5 shadow-sm transition"
+                  className="flex-1 py-2 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-xl font-semibold text-center flex items-center justify-center gap-1.5 shadow-sm text-xs transition"
                 >
-                  <Navigation className="w-3.5 h-3.5" />
+                  <Navigation className="w-4 h-4" />
                   <span>Chỉ đường (Google Maps)</span>
-                  <ExternalLink className="w-3 h-3 opacity-70" />
+                  <ExternalLink className="w-3.5 h-3.5 opacity-70" />
                 </a>
                 <button
-                  onClick={() => focusSubmission(selectedSub)}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
-                  title="Căn giữa điểm này"
+                  onClick={() => handleCopyCoords(selectedSub.location!.latitude, selectedSub.location!.longitude)}
+                  className="py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
                 >
-                  <Crosshair className="w-4 h-4" />
+                  {copiedCoord ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedCoord ? 'Đã chép' : 'Sao chép'}</span>
                 </button>
               </div>
             </div>
@@ -850,18 +919,18 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
         </div>
       </div>
 
-      {/* 4. GOOGLE MAPS PLATFORM CONFIGURATION MODAL */}
+      {/* 4. OPENFREEMAP & GIS ARCHITECTURE MODAL */}
       {showConfigModal && (
         <div className="fixed inset-0 z-[1000] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-scale-in">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
                   <MapPin className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Cấu hình Google Maps Platform</h3>
-                  <p className="text-xs text-slate-500">Kiến trúc Dual Provider: Google Maps & CARTO Voyager</p>
+                  <h3 className="text-base font-bold text-slate-900">Kiến trúc Bản đồ Nền OpenFreeMap</h3>
+                  <p className="text-xs text-slate-500">MapLibre GL JS Vector Engine &bull; 100% Miễn phí &bull; Không Watermark</p>
                 </div>
               </div>
               <button
@@ -873,27 +942,39 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
             </div>
 
             <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
-              <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl flex items-start gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="text-emerald-900 block">Chế độ Google Maps Style (CARTO Voyager Fallback) đang hoạt động</strong>
-                  <span>Hệ thống hiển thị chuẩn Google Maps với đường sá rõ nét, phân loại màu sắc tự nhiên, font chữ chuẩn GIS và độ tương phản cao mà không lo phát sinh chi phí API.</span>
+                  <strong className="text-emerald-900 block font-semibold mb-1">
+                    Bản đồ đã loại bỏ hoàn toàn CARTO &amp; Watermark "API KEY REQUIRED"
+                  </strong>
+                  <span>
+                    Munashi Toolbox sử dụng <strong>OpenFreeMap</strong> (Liberty style) làm bản đồ vector chính thức, kết hợp ảnh vệ tinh toàn cầu từ <strong>Esri World Imagery</strong>.
+                    Hệ thống hoạt động trơn tru không yêu cầu Google Maps API Key, không yêu cầu thẻ tín dụng và không lo giới hạn ngân sách.
+                  </span>
                 </div>
               </div>
 
               <div className="space-y-2 border-t border-slate-100 pt-3">
-                <h5 className="font-bold text-slate-800">Cách kết nối Google Maps Platform API Key:</h5>
-                <ol className="list-decimal list-inside space-y-1 pl-1 text-[11px] text-slate-500">
-                  <li>Tạo API Key tại <strong>Google Cloud Console &rarr; Maps JavaScript API</strong>.</li>
-                  <li>Thêm vào file môi trường <code className="bg-slate-100 px-1 py-0.5 rounded text-primary-700">.env</code>:</li>
-                </ol>
-                <pre className="p-2.5 bg-slate-900 text-slate-100 rounded-lg font-mono text-[11px] overflow-x-auto">
-{`VITE_GOOGLE_MAPS_API_KEY=AIzaSy...
-VITE_GOOGLE_MAPS_MAP_ID=munashi_gis_map_2026`}
-                </pre>
-                <p className="text-[11px] text-slate-500">
-                  Khi phát hiện <code className="bg-slate-100 px-1 rounded">VITE_GOOGLE_MAPS_API_KEY</code> hợp lệ, Munashi Toolbox sẽ tự động kích hoạt engine Google Maps Native và Advanced Markers.
-                </p>
+                <h5 className="font-bold text-slate-800">Các nguồn bản đồ hợp pháp đang kích hoạt:</h5>
+                <ul className="space-y-1.5 pl-1 text-[11px] text-slate-600">
+                  <li className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span><strong>Liberty Vector:</strong> Style Google Maps sắc nét, font tiếng Việt chuẩn xác qua OpenFreeMap.</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                    <span><strong>Esri World Imagery:</strong> Ảnh vệ tinh không gian toàn cầu, độ phân giải cao.</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    <span><strong>Esri Hybrid:</strong> Ảnh vệ tinh kết hợp ranh giới và địa danh rõ nét.</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span><strong>Chỉ đường (Google Maps):</strong> Mở liên kết chính thức chỉ đường vệ tinh GPS không tốn phí API.</span>
+                  </li>
+                </ul>
               </div>
             </div>
 

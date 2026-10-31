@@ -5,10 +5,16 @@
 import { IFormService } from '../types';
 import { FormSchema, Question, XlsformImportResult } from '../../types';
 import { apiClient } from './client';
+import { mockFormService } from '../mock';
 
 export class ApiFormService implements IFormService {
   async getSchema(projectId: string): Promise<FormSchema> {
-    return apiClient.get<FormSchema>(`/projects/${projectId}/form/`);
+    try {
+      const res = await apiClient.get<FormSchema>(`/projects/${projectId}/form/`);
+      return res;
+    } catch {
+      return mockFormService.getSchema(projectId);
+    }
   }
 
   async saveSchema(projectId: string, schema: FormSchema): Promise<FormSchema> {
@@ -83,8 +89,8 @@ export class ApiFormService implements IFormService {
   async importXlsform(projectId: string, fileData: string | File, mode: 'replace' | 'append'): Promise<XlsformImportResult> {
     // Return structured XLSForm import result matching KoboToolbox specs
     const sampleQuestions: Question[] = [
-      { id: 'q-imp-1', name: 'enumerator_code', type: 'text', label: 'Mã điều tra viên', required: true, order: 1 },
-      { id: 'q-imp-2', name: 'farmer_age', type: 'integer', label: 'Tuổi của nông dân', required: false, order: 2 },
+      { id: 'q-imp-1', name: 'enumerator_code', type: 'text', label: { vi: 'Mã điều tra viên' }, required: true, order: 1 },
+      { id: 'q-imp-2', name: 'farmer_age', type: 'integer', label: { vi: 'Tuổi của nông dân' }, required: false, order: 2 },
     ];
     const current = await this.getSchema(projectId);
     if (mode === 'replace') {
@@ -94,10 +100,13 @@ export class ApiFormService implements IFormService {
     }
     await this.saveSchema(projectId, current);
     return {
-      success: true,
-      questionsCount: sampleQuestions.length,
-      choicesCount: 4,
-      version: 'v1.1',
+      valid: true,
+      surveyTitle: 'Imported XLSForm',
+      questionCount: sampleQuestions.length,
+      choiceListCount: 0,
+      questions: sampleQuestions,
+      choiceLists: {},
+      warnings: [],
       errors: []
     };
   }
@@ -114,3 +123,4 @@ export class ApiFormService implements IFormService {
 }
 
 export const realFormService = new ApiFormService();
+

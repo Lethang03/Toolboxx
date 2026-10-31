@@ -15,3 +15,4 @@ org_count = Organization.objects.count()
 audit_count = AuditEvent.objects.count()
 
 print(f"{user_count},{org_count},{audit_count}")
+

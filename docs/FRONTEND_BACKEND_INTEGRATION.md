@@ -28,3 +28,4 @@ Hệ thống Frontend Munashi Toolbox tại `F:\Toolbox\frontend` đã được 
    - `OrgContext` gọi `orgService.getOrganizations()`.
    - Backend lọc và chỉ trả về các tổ chức mà người dùng là Chủ sở hữu (`owner`) hoặc Thành viên (`member`).
    - Mọi thao tác thêm tổ chức mới được lưu trực tiếp vào cơ sở dữ liệu và hiển thị ngay trên UI.
+

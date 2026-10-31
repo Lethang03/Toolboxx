@@ -14,3 +14,4 @@ v_count = FormAssetVersion.objects.count()
 c_count = ProjectCollaborator.objects.count()
 
 print(f"{p_count},{f_count},{v_count},{c_count}")
+

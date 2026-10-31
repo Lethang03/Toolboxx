@@ -41,3 +41,4 @@ def verify_backup_code(backup_codes_list, provided_code):
             backup_codes_list.pop(idx)
             return True, backup_codes_list
     return False, backup_codes_list
+

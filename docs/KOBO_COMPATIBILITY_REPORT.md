@@ -30,3 +30,4 @@ Munashi Toolbox được xây dựng nhằm cung cấp trải nghiệm hiện đ
   - `GET /openrosa/formList`: Trả về danh sách biểu mẫu khảo sát dưới định dạng OpenRosa XML standard (`xformsList`).
   - `POST /openrosa/submission`: Tiếp nhận dữ liệu điều tra thực địa từ ứng dụng Android KoboCollect qua chuẩn multipart XML + media attachments.
 - **Header Handlers:** Hỗ trợ đầy đủ `X-OpenRosa-Version: 1.0` và `X-OpenRosa-Accept-Content-Length`.
+

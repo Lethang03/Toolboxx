@@ -32,3 +32,4 @@ class IsOrgOwner(permissions.BasePermission):
             return True
         org = Organization.objects.filter(id=org_id).first()
         return org is not None and org.owner_id == request.user.id
+

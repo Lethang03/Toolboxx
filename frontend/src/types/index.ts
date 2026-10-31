@@ -393,12 +393,12 @@ export interface XlsformImportResult {
 }
 
 // ------------------------------------------------------------------------------
-// GIS & GOOGLE MAPS TYPES (MODULE GIS / REDESIGN)
+// GIS & OPENFREEMAP / MAPLIBRE GL TYPES (FREE MAP MIGRATION)
 // ------------------------------------------------------------------------------
 
-export type MapProvider = 'google-maps' | 'carto-voyager' | 'carto-positron';
+export type MapProvider = 'openfreemap' | 'maplibre' | 'google-maps' | 'esri' | 'osm';
 
-export type MapLayer = 'roadmap' | 'satellite' | 'hybrid' | 'terrain';
+export type MapLayer = 'roadmap' | 'satellite' | 'hybrid' | 'bright' | 'positron' | 'terrain';
 
 export interface MapCoordinates {
   latitude: number;

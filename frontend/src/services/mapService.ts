@@ -1,51 +1,153 @@
 import { MapLayer, Submission, MapBounds } from '../types';
 import { mockMapService } from './mock/mockMapService';
 
-export const MAP_LAYERS: Record<MapLayer, {
+export interface MapLayerDef {
   id: MapLayer;
   name: string;
   iconName: string;
-  url: string;
+  styleUrl?: string; // MapLibre vector style URL or style object generator
+  styleObject?: any;  // MapLibre raster/vector style spec
+  rasterUrl: string; // Fallback / raster tile URL
   subdomains?: string[];
   maxZoom: number;
   attribution: string;
   overlayUrl?: string;
-}> = {
+  description: string;
+}
+
+export const ESRI_SATELLITE_RASTER_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+export const ESRI_LABELS_RASTER_URL = 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+export const OSM_STANDARD_RASTER_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const OPENTOPO_RASTER_URL = 'https://tile.opentopomap.org/{z}/{x}/{y}.png';
+
+export const MAP_LAYERS: Record<MapLayer, MapLayerDef> = {
   roadmap: {
     id: 'roadmap',
-    name: 'Bản đồ (Roadmap)',
+    name: 'Bản đồ (Liberty)',
     iconName: 'Map',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    subdomains: ['a', 'b', 'c', 'd'],
+    styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
+    rasterUrl: OSM_STANDARD_RASTER_URL,
     maxZoom: 20,
-    attribution: '&copy; OpenStreetMap &copy; CARTO (Google Maps Aesthetic)',
+    attribution: '&copy; <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    description: 'Bản đồ vector hiện đại phong cách Google Maps, sắc nét, không cần API key, không watermark',
+  },
+  bright: {
+    id: 'bright',
+    name: 'Đường phố (Bright)',
+    iconName: 'Compass',
+    styleUrl: 'https://tiles.openfreemap.org/styles/bright',
+    rasterUrl: OSM_STANDARD_RASTER_URL,
+    maxZoom: 20,
+    attribution: '&copy; <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; OpenStreetMap contributors',
+    description: 'Bản đồ đường phố độ tương phản cao, phân cấp giao thông rõ ràng',
+  },
+  positron: {
+    id: 'positron',
+    name: 'Tối giản (Positron)',
+    iconName: 'Sun',
+    styleUrl: 'https://tiles.openfreemap.org/styles/positron',
+    rasterUrl: OSM_STANDARD_RASTER_URL,
+    maxZoom: 20,
+    attribution: '&copy; <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; OpenStreetMap contributors',
+    description: 'Bản đồ đơn sắc sáng, tối ưu hiển thị mật độ điểm khảo sát dày đặc',
   },
   satellite: {
     id: 'satellite',
     name: 'Vệ tinh (Satellite)',
     iconName: 'Globe',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    styleObject: {
+      version: 8,
+      sources: {
+        'esri-satellite': {
+          type: 'raster',
+          tiles: [ESRI_SATELLITE_RASTER_URL],
+          tileSize: 256,
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS',
+          maxzoom: 19,
+        },
+      },
+      layers: [
+        {
+          id: 'esri-satellite-layer',
+          type: 'raster',
+          source: 'esri-satellite',
+        },
+      ],
+    },
+    rasterUrl: ESRI_SATELLITE_RASTER_URL,
     maxZoom: 19,
     attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS',
+    description: 'Ảnh chụp vệ tinh độ phân giải cao toàn cầu từ Esri World Imagery, 100% miễn phí',
   },
   hybrid: {
     id: 'hybrid',
     name: 'Hỗn hợp (Hybrid)',
     iconName: 'Layers',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    overlayUrl: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
-    subdomains: ['a', 'b', 'c', 'd'],
+    styleObject: {
+      version: 8,
+      sources: {
+        'esri-satellite': {
+          type: 'raster',
+          tiles: [ESRI_SATELLITE_RASTER_URL],
+          tileSize: 256,
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS',
+          maxzoom: 19,
+        },
+        'esri-labels': {
+          type: 'raster',
+          tiles: [ESRI_LABELS_RASTER_URL],
+          tileSize: 256,
+          attribution: 'Tiles &copy; Esri',
+          maxzoom: 19,
+        },
+      },
+      layers: [
+        {
+          id: 'esri-satellite-layer',
+          type: 'raster',
+          source: 'esri-satellite',
+        },
+        {
+          id: 'esri-labels-layer',
+          type: 'raster',
+          source: 'esri-labels',
+        },
+      ],
+    },
+    rasterUrl: ESRI_SATELLITE_RASTER_URL,
+    overlayUrl: ESRI_LABELS_RASTER_URL,
     maxZoom: 19,
-    attribution: 'Esri & CARTO Hybrid',
+    attribution: 'Esri World Imagery & Reference Boundaries',
+    description: 'Ảnh vệ tinh kết hợp lớp ranh giới, địa danh và đường giao thông chính',
   },
   terrain: {
     id: 'terrain',
     name: 'Địa hình (Terrain)',
     iconName: 'Mountain',
-    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    styleObject: {
+      version: 8,
+      sources: {
+        'opentopo': {
+          type: 'raster',
+          tiles: [OPENTOPO_RASTER_URL],
+          tileSize: 256,
+          attribution: 'Map data &copy; OpenStreetMap, SRTM | Style &copy; OpenTopoMap',
+          maxzoom: 17,
+        },
+      },
+      layers: [
+        {
+          id: 'opentopo-layer',
+          type: 'raster',
+          source: 'opentopo',
+        },
+      ],
+    },
+    rasterUrl: OPENTOPO_RASTER_URL,
     subdomains: ['a', 'b', 'c'],
     maxZoom: 17,
     attribution: 'Map data &copy; OpenStreetMap, SRTM | Style &copy; OpenTopoMap',
+    description: 'Bản đồ địa hình đường đồng mức (contours) và độ dốc thực địa',
   },
 };
 
@@ -88,6 +190,62 @@ export interface ClusteredPoint {
   longitude: number;
   submission?: Submission;
   submissions: Submission[];
+}
+
+/**
+ * Calculate dynamic bounding box from submissions list.
+ */
+export function calculateDynamicBounds(submissions: Submission[]): MapBounds | null {
+  const valid = submissions.filter(
+    (s) => s.location && typeof s.location.latitude === 'number' && typeof s.location.longitude === 'number'
+  );
+
+  if (valid.length === 0) return null;
+
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+
+  valid.forEach((s) => {
+    const lat = s.location!.latitude;
+    const lng = s.location!.longitude;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  });
+
+  return {
+    southWest: [minLat, minLng],
+    northEast: [maxLat, maxLng],
+  };
+}
+
+/**
+ * Calculate centroid coordinate [latitude, longitude] from submissions.
+ * Returns Vietnam country centroid [16.04, 107.5] if no GPS exists.
+ */
+export function calculateCentroid(submissions: Submission[]): [number, number] {
+  const valid = submissions.filter(
+    (s) => s.location && typeof s.location.latitude === 'number' && typeof s.location.longitude === 'number'
+  );
+
+  if (valid.length === 0) {
+    return [16.04, 107.5]; // Central Vietnam overview
+  }
+
+  const sumLat = valid.reduce((acc, s) => acc + s.location!.latitude, 0);
+  const sumLng = valid.reduce((acc, s) => acc + s.location!.longitude, 0);
+
+  return [sumLat / valid.length, sumLng / valid.length];
+}
+
+/**
+ * Official Google Maps Directions URL (No API key or billing required).
+ */
+export function getDirectionsUrl(lat: number, lng: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 }
 
 /**
@@ -155,8 +313,7 @@ export function clusterSubmissions(
  */
 export function createPinHtml(
   color: string,
-  isSelected: boolean = false,
-  badgeText?: string
+  isSelected: boolean = false
 ): string {
   const pinSize = isSelected ? 38 : 32;
   const strokeColor = '#ffffff';
@@ -174,7 +331,7 @@ export function createPinHtml(
       </svg>
       ${
         isSelected
-          ? `<div style="position: absolute; -inset: 4px; border-radius: 50%; border: 2px dashed ${color}; animation: spin 4s linear infinite; pointer-events: none;"></div>`
+          ? `<div style="position: absolute; inset: -4px; border-radius: 50%; border: 2px dashed ${color}; animation: spin 4s linear infinite; pointer-events: none;"></div>`
           : ''
       }
     </div>

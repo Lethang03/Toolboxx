@@ -30,3 +30,4 @@ Munashi Toolbox là hệ thống quản lý khảo sát và thu thập dữ li�
 2. Kiểm tra chuỗi khép kín: Frontend $\rightarrow$ API $\rightarrow$ Backend $\rightarrow$ Database $\rightarrow$ API Response $\rightarrow$ Frontend.
 3. Dữ liệu được lưu trữ thật vào database và bảo đảm toàn vẹn qua các lần khởi động lại server.
 4. Chạy kiểm thử tự động trên trình duyệt Chromium (Playwright) và unit/integration tests trước khi commit Git.
+

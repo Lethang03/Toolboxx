@@ -18,3 +18,4 @@ class AuditEventSerializer(serializers.ModelSerializer):
             'resource_name', 'resourceName', 'ip_address', 'ipAddress',
             'user_agent', 'userAgent', 'changes', 'timestamp'
         ]
+

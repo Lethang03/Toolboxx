@@ -145,3 +145,4 @@ class FormAssetVersion(models.Model):
 
     def __str__(self):
         return f"{self.form_asset.title} - {self.version_tag}"
+

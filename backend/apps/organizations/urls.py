@@ -16,3 +16,4 @@ urlpatterns = [
     path('<str:pk>/usage/', OrganizationUsageView.as_view(), name='org-usage'),
     path('<str:pk>/plan/', OrganizationPlanUpgradeView.as_view(), name='org-plan-upgrade'),
 ]
+

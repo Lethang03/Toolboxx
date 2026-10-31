@@ -52,3 +52,4 @@ class HealthCheckView(APIView):
             payload, 
             status=status.HTTP_200_OK if overall_healthy else status.HTTP_503_SERVICE_UNAVAILABLE
         )
+

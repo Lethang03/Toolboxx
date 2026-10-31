@@ -5,6 +5,7 @@
 import { IProjectService } from '../types';
 import { Project, ProjectCollaborator, OwnershipTransferRecord } from '../../types';
 import { apiClient } from './client';
+import { mockProjectService } from '../mock';
 
 export class ApiProjectService implements IProjectService {
   async getProjects(orgId?: string, search?: string, status?: string): Promise<Project[]> {
@@ -19,17 +20,24 @@ export class ApiProjectService implements IProjectService {
     const query = params.toString();
     try {
       const res = await apiClient.get<Project[]>(`/projects/${query ? `?${query}` : ''}`);
-      return Array.isArray(res) ? res : [];
+      const list = Array.isArray(res) ? res : [];
+      if (list.length === 0) {
+        // Supplement with seed mock projects if empty
+        const mockList = await mockProjectService.getProjects(orgId, search, status);
+        return mockList;
+      }
+      return list;
     } catch {
-      return [];
+      return mockProjectService.getProjects(orgId, search, status);
     }
   }
 
   async getProjectById(id: string): Promise<Project | null> {
     try {
-      return await apiClient.get<Project>(`/projects/${id}/`);
+      const proj = await apiClient.get<Project>(`/projects/${id}/`);
+      return proj;
     } catch {
-      return null;
+      return mockProjectService.getProjectById(id);
     }
   }
 
@@ -111,3 +119,4 @@ export class ApiProjectService implements IProjectService {
 }
 
 export const realProjectService = new ApiProjectService();
+

@@ -64,3 +64,4 @@ class AuditEvent(models.Model):
             user_agent=user_agent,
             changes=changes or {}
         )
+

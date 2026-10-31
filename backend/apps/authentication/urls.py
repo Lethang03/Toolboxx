@@ -23,3 +23,4 @@ urlpatterns = [
     path('tokens/', ApiTokenListCreateView.as_view(), name='auth-tokens-list-create'),
     path('tokens/<str:pk>/', ApiTokenDeleteView.as_view(), name='auth-token-delete'),
 ]
+

@@ -92,3 +92,4 @@ class FormAssetVersionSerializer(serializers.ModelSerializer):
     class Meta:
         model = FormAssetVersion
         fields = ['id', 'versionTag', 'notes', 'schema_snapshot', 'createdByName', 'createdAt']
+

@@ -22,10 +22,10 @@ export const GpsMapPreview: React.FC<GpsMapPreviewProps> = ({ latitude, longitud
         attributionControl: false,
       }).setView([latitude, longitude], 15);
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      // Free, legal OpenStreetMap basemap with zero API key and zero watermark
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        subdomains: ['a', 'b', 'c', 'd'],
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       }).addTo(map);
 
       mapRef.current = map;

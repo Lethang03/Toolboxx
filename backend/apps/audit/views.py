@@ -16,3 +16,4 @@ class AuditEventListView(generics.ListAPIView):
         if resource_type:
             queryset = queryset.filter(resource_type=resource_type)
         return queryset[:100]
+
