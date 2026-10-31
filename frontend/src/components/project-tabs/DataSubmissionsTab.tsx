@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Project, Submission, ValidationStatus } from '../../types';
 import { submissionService } from '../../services';
 import { useToast } from '../../context/ToastContext';
 import { 
   Search, Filter, CheckCircle2, XCircle, AlertTriangle, 
   Trash2, Eye, Download, Check, RefreshCw, FileText, 
-  MapPin, Image, Headphones, Edit, ArrowUpDown, ChevronLeft, ChevronRight 
+  MapPin, Image, Headphones, Edit, ArrowUpDown, ChevronLeft, ChevronRight,
+  Columns, Copy, Layers, SlidersHorizontal
 } from 'lucide-react';
 import { Button, Badge, Drawer, Modal } from '../ui';
 
@@ -19,12 +20,53 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [gpsFilter, setGpsFilter] = useState<'all' | 'has_gps' | 'no_gps'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeSub, setActiveSub] = useState<Submission | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editHeadName, setEditHeadName] = useState('');
   const [editAge, setEditAge] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Column Visibility Controls
+  const [isColumnMenuOpen, setIsColumnMenuOpen] = useState(false);
+  const columnMenuRef = useRef<HTMLDivElement>(null);
+  const [visibleColumns, setVisibleColumns] = useState({
+    uuid: true,
+    household_head: true,
+    head_age: true,
+    farming_area: true,
+    location: true,
+    validationStatus: true,
+    submittedAt: true,
+  });
+
+  const toggleColumn = (key: keyof typeof visibleColumns) => {
+    setVisibleColumns(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const resetColumns = () => {
+    setVisibleColumns({
+      uuid: true,
+      household_head: true,
+      head_age: true,
+      farming_area: true,
+      location: true,
+      validationStatus: true,
+      submittedAt: true,
+    });
+  };
+
+  // Close column dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (columnMenuRef.current && !columnMenuRef.current.contains(event.target as Node)) {
+        setIsColumnMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Sorting & Pagination
   const [sortField, setSortField] = useState<'submittedAt' | 'household_head' | 'head_age' | 'validationStatus'>('submittedAt');
@@ -37,6 +79,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
     const data = await submissionService.getSubmissions(project.id, {
       status: statusFilter,
       search,
+      gps: gpsFilter,
     });
     setSubmissions(data);
     setIsLoading(false);
@@ -45,7 +88,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
   useEffect(() => {
     loadSubmissions();
     setCurrentPage(1);
-  }, [project.id, statusFilter, search]);
+  }, [project.id, statusFilter, search, gpsFilter]);
 
   // Sort and paginate
   const sortedSubmissions = useMemo(() => {
@@ -84,6 +127,16 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
       setSelectedIds(paginatedSubmissions.map(s => s.id));
     } else {
       setSelectedIds([]);
+    }
+  };
+
+  const handleDuplicateSubmission = async (id: string) => {
+    try {
+      const duplicated = await submissionService.duplicateSubmission(id);
+      success('Nhân bản phiếu thành công', `Bản sao: ${duplicated.submissionUuid.substring(0, 18)}...`);
+      await loadSubmissions();
+    } catch {
+      error('Lỗi khi nhân bản phiếu khảo sát');
     }
   };
 
@@ -147,8 +200,8 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
       {/* Top Filter & Toolbar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Search & Filter */}
-        <div className="flex items-center gap-3 flex-1 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div className="flex items-center gap-2.5 flex-1 flex-wrap">
+          <div className="relative flex-1 min-w-[180px] max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             <input
               type="text"
@@ -159,10 +212,12 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
             />
           </div>
 
+          {/* Validation Status Filter */}
           <select
+            id="submission-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500 font-medium"
+            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500 font-medium"
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="submitted">Chờ duyệt (Submitted)</option>
@@ -170,6 +225,119 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
             <option value="flagged">Cần xem xét (Flagged)</option>
             <option value="rejected">Bị từ chối (Rejected)</option>
           </select>
+
+          {/* GPS Location Presence Filter */}
+          <select
+            id="submission-gps-filter"
+            value={gpsFilter}
+            onChange={(e) => setGpsFilter(e.target.value as any)}
+            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500 font-medium text-slate-700"
+          >
+            <option value="all">Tất cả vị trí GPS</option>
+            <option value="has_gps">Có tọa độ GPS</option>
+            <option value="no_gps">Không có GPS</option>
+          </select>
+
+          {/* Column Visibility Selector Dropdown */}
+          <div className="relative" ref={columnMenuRef}>
+            <button
+              id="btn-column-visibility"
+              type="button"
+              onClick={() => setIsColumnMenuOpen(!isColumnMenuOpen)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition"
+              title="Tùy chọn cột hiển thị trên bảng"
+            >
+              <Columns className="w-3.5 h-3.5 text-slate-600" />
+              <span>Hiển thị Cột</span>
+            </button>
+
+            {isColumnMenuOpen && (
+              <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-lg z-30 p-3 text-xs space-y-2 animate-fade-in">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <span className="font-bold text-slate-800">Cột trên bảng</span>
+                  <button
+                    type="button"
+                    onClick={resetColumns}
+                    className="text-[11px] text-primary-600 hover:underline"
+                  >
+                    Mặc định
+                  </button>
+                </div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-uuid"
+                      type="checkbox"
+                      checked={visibleColumns.uuid}
+                      onChange={() => toggleColumn('uuid')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Mã phiếu (UUID)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-household_head"
+                      type="checkbox"
+                      checked={visibleColumns.household_head}
+                      onChange={() => toggleColumn('household_head')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Chủ hộ</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-head_age"
+                      type="checkbox"
+                      checked={visibleColumns.head_age}
+                      onChange={() => toggleColumn('head_age')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Tuổi chủ hộ</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-farming_area"
+                      type="checkbox"
+                      checked={visibleColumns.farming_area}
+                      onChange={() => toggleColumn('farming_area')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Đất canh tác</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-location"
+                      type="checkbox"
+                      checked={visibleColumns.location}
+                      onChange={() => toggleColumn('location')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Tọa độ GPS</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-validationStatus"
+                      type="checkbox"
+                      checked={visibleColumns.validationStatus}
+                      onChange={() => toggleColumn('validationStatus')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Trạng thái thẩm định</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded">
+                    <input
+                      id="col-toggle-submittedAt"
+                      type="checkbox"
+                      checked={visibleColumns.submittedAt}
+                      onChange={() => toggleColumn('submittedAt')}
+                      className="rounded border-slate-300 text-primary-600"
+                    />
+                    <span>Ngày gửi</span>
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
 
           <Button
             variant="outline"
@@ -237,7 +405,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
         </div>
       )}
 
-      {/* Submissions Table with Sorting */}
+      {/* Submissions Table with Dynamic Column Visibility & Sorting */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
@@ -251,21 +419,29 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
                     className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                   />
                 </th>
-                <th className="p-3">Mã phiếu (UUID)</th>
-                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('household_head')}>
-                  <span className="flex items-center gap-1">Chủ hộ <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
-                </th>
-                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('head_age')}>
-                  <span className="flex items-center gap-1">Tuổi <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
-                </th>
-                <th className="p-3">Đất canh tác</th>
-                <th className="p-3">Tọa độ GPS</th>
-                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('validationStatus')}>
-                  <span className="flex items-center gap-1">Trạng thái thẩm định <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
-                </th>
-                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('submittedAt')}>
-                  <span className="flex items-center gap-1">Ngày gửi <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
-                </th>
+                {visibleColumns.uuid && <th className="p-3">Mã phiếu (UUID)</th>}
+                {visibleColumns.household_head && (
+                  <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('household_head')}>
+                    <span className="flex items-center gap-1">Chủ hộ <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                  </th>
+                )}
+                {visibleColumns.head_age && (
+                  <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('head_age')}>
+                    <span className="flex items-center gap-1">Tuổi <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                  </th>
+                )}
+                {visibleColumns.farming_area && <th className="p-3">Đất canh tác</th>}
+                {visibleColumns.location && <th className="p-3">Tọa độ GPS</th>}
+                {visibleColumns.validationStatus && (
+                  <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('validationStatus')}>
+                    <span className="flex items-center gap-1">Trạng thái thẩm định <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                  </th>
+                )}
+                {visibleColumns.submittedAt && (
+                  <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('submittedAt')}>
+                    <span className="flex items-center gap-1">Ngày gửi <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                  </th>
+                )}
                 <th className="p-3 text-right">Thao tác</th>
               </tr>
             </thead>
@@ -285,40 +461,64 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
                       className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                     />
                   </td>
-                  <td className="p-3 font-mono text-[11px] font-semibold text-slate-700">
-                    {sub.submissionUuid.substring(0, 18)}...
-                  </td>
-                  <td className="p-3 font-semibold text-slate-900">
-                    {sub.data.household_head || 'Chưa nhập'}
-                  </td>
-                  <td className="p-3 text-slate-600">
-                    {sub.data.head_age || '—'}
-                  </td>
-                  <td className="p-3 text-slate-600">
-                    {sub.data.farming_area ? `${sub.data.farming_area.toLocaleString()} m²` : 'Không có'}
-                  </td>
-                  <td className="p-3 text-slate-600 font-mono text-[11px]">
-                    {sub.location ? (
-                      <span className="flex items-center gap-1 text-primary-700">
-                        <MapPin className="w-3 h-3 text-primary-500 flex-shrink-0" />
-                        {sub.location.latitude.toFixed(4)}, {sub.location.longitude.toFixed(4)}
-                      </span>
-                    ) : '—'}
-                  </td>
-                  <td className="p-3">
-                    {getStatusBadge(sub.validationStatus)}
-                  </td>
-                  <td className="p-3 text-slate-500">
-                    {new Date(sub.submittedAt).toLocaleString('vi-VN')}
-                  </td>
+                  {visibleColumns.uuid && (
+                    <td className="p-3 font-mono text-[11px] font-semibold text-slate-700">
+                      {sub.submissionUuid.substring(0, 18)}...
+                    </td>
+                  )}
+                  {visibleColumns.household_head && (
+                    <td className="p-3 font-semibold text-slate-900">
+                      {sub.data.household_head || 'Chưa nhập'}
+                    </td>
+                  )}
+                  {visibleColumns.head_age && (
+                    <td className="p-3 text-slate-600">
+                      {sub.data.head_age || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.farming_area && (
+                    <td className="p-3 text-slate-600">
+                      {sub.data.farming_area ? `${sub.data.farming_area.toLocaleString()} m²` : 'Không có'}
+                    </td>
+                  )}
+                  {visibleColumns.location && (
+                    <td className="p-3 text-slate-600 font-mono text-[11px]">
+                      {sub.location ? (
+                        <span className="flex items-center gap-1 text-primary-700">
+                          <MapPin className="w-3 h-3 text-primary-500 flex-shrink-0" />
+                          {sub.location.latitude.toFixed(4)}, {sub.location.longitude.toFixed(4)}
+                        </span>
+                      ) : '—'}
+                    </td>
+                  )}
+                  {visibleColumns.validationStatus && (
+                    <td className="p-3">
+                      {getStatusBadge(sub.validationStatus)}
+                    </td>
+                  )}
+                  {visibleColumns.submittedAt && (
+                    <td className="p-3 text-slate-500">
+                      {new Date(sub.submittedAt).toLocaleString('vi-VN')}
+                    </td>
+                  )}
                   <td className="p-3 text-right">
-                    <button
-                      onClick={() => setActiveSub(sub)}
-                      className="p-1.5 text-primary-600 hover:bg-primary-50 rounded-lg transition"
-                      title="Xem chi tiết phiếu"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        id={`btn-duplicate-row-${sub.id}`}
+                        onClick={() => handleDuplicateSubmission(sub.id)}
+                        className="p-1.5 text-slate-500 hover:text-primary-600 hover:bg-slate-100 rounded-lg transition"
+                        title="Nhân bản phiếu khảo sát"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => setActiveSub(sub)}
+                        className="p-1.5 text-primary-600 hover:bg-primary-50 rounded-lg transition"
+                        title="Xem chi tiết phiếu"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -407,6 +607,19 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
                 <Button
                   size="sm"
                   variant="outline"
+                  id="btn-duplicate-drawer"
+                  onClick={() => {
+                    handleDuplicateSubmission(activeSub.id);
+                    setActiveSub(null);
+                  }}
+                  className="text-xs"
+                  leftIcon={<Copy className="w-3.5 h-3.5" />}
+                >
+                  Nhân bản
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
                   onClick={() => {
                     setEditHeadName(activeSub.data.household_head || '');
                     setEditAge(Number(activeSub.data.head_age) || 0);
@@ -445,20 +658,63 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <table className="w-full text-left text-xs">
                   <tbody className="divide-y divide-slate-100">
-                    {Object.entries(activeSub.data).map(([key, val]) => (
-                      <tr key={key} className="hover:bg-slate-50">
-                        <td className="p-3 font-mono text-slate-500 font-semibold w-1/3 bg-slate-50/50">
-                          {key}
-                        </td>
-                        <td className="p-3 text-slate-800 font-medium">
-                          {Array.isArray(val) ? val.join(', ') : String(val)}
-                        </td>
-                      </tr>
-                    ))}
+                    {Object.entries(activeSub.data)
+                      .filter(([_, val]) => !Array.isArray(val) || val.length === 0 || typeof val[0] !== 'object')
+                      .map(([key, val]) => (
+                        <tr key={key} className="hover:bg-slate-50">
+                          <td className="p-3 font-mono text-slate-500 font-semibold w-1/3 bg-slate-50/50">
+                            {key}
+                          </td>
+                          <td className="p-3 text-slate-800 font-medium">
+                            {Array.isArray(val) ? val.join(', ') : String(val)}
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
             </div>
+
+            {/* Repeat Group Section (Dynamic for any repeated array of objects) */}
+            {Object.entries(activeSub.data)
+              .filter(([_, val]) => Array.isArray(val) && val.length > 0 && typeof val[0] === 'object')
+              .map(([groupKey, groupItems]: [string, any]) => (
+                <div key={groupKey} className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                      <Layers className="w-4 h-4 text-primary-600" />
+                      Nhóm lặp (Repeat Group): {groupKey === 'household_members' ? 'Thành viên Hộ gia đình' : groupKey} ({groupItems.length} mục)
+                    </h4>
+                    <Badge variant="primary">{groupItems.length} mục</Badge>
+                  </div>
+                  <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5 w-10 text-center">#</th>
+                          {Object.keys(groupItems[0] || {}).map((col) => (
+                            <th key={col} className="p-2.5 font-semibold text-slate-700 capitalize">
+                              {col === 'name' ? 'Họ và tên' : col === 'relation' ? 'Quan hệ' : col === 'age' ? 'Tuổi' : col === 'occupation' ? 'Nghề nghiệp' : col}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {groupItems.map((item: any, idx: number) => (
+                          <tr key={idx} className="hover:bg-slate-50">
+                            <td className="p-2.5 text-center font-bold text-slate-400">{idx + 1}</td>
+                            {Object.keys(groupItems[0] || {}).map((col) => (
+                              <td key={col} className="p-2.5 text-slate-700">
+                                {String(item[col] ?? '—')}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
 
             {/* GPS Location Details */}
             {activeSub.location && (

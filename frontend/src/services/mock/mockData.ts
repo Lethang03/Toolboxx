@@ -728,6 +728,11 @@ export const initialSubmissions: Submission[] = [
       has_irrigation: 'yes',
       water_source_main: 'well',
       household_members_count: 5,
+      household_members: [
+        { name: 'Nay Đơ', relation: 'Chồng', age: 48, occupation: 'Làm nông' },
+        { name: 'Rơ Châm H’Bảo', relation: 'Con gái', age: 19, occupation: 'Sinh viên' },
+        { name: 'Rơ Châm H’Loan', relation: 'Con gái', age: 14, occupation: 'Học sinh' }
+      ],
       notes: 'Hộ thuộc diện làm ăn khá, đang trồng thêm cà phê xen canh chuối.',
       consent_ack: 'true'
     },

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Wifi, WifiOff, CloudCheck, Layers, FileText, RotateCcw, Save } from 'lucide-react';
+import { Wifi, WifiOff, CloudCheck, Layers, FileText, RotateCcw, Save, CloudUpload } from 'lucide-react';
 import { Button } from '../ui';
 
 interface SurveyHeaderProps {
@@ -15,6 +15,9 @@ interface SurveyHeaderProps {
   onResetDraft: () => void;
   displayLang: 'vi' | 'en';
   onToggleLang: () => void;
+  onToggleOfflineMode?: () => void;
+  offlineQueueCount?: number;
+  onOpenOfflineQueue?: () => void;
 }
 
 export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
@@ -30,6 +33,9 @@ export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
   onResetDraft,
   displayLang,
   onToggleLang,
+  onToggleOfflineMode,
+  offlineQueueCount = 0,
+  onOpenOfflineQueue,
 }) => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
@@ -69,24 +75,44 @@ export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
               </span>
             </div>
 
-            {/* Online / Offline Status */}
-            {isOnline ? (
-              <span 
-                title="Đang kết nối internet"
-                className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200"
+            {/* Offline Queue Badge Button */}
+            {offlineQueueCount > 0 && (
+              <button
+                id="btn-open-offline-queue"
+                type="button"
+                onClick={onOpenOfflineQueue}
+                className="flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2.5 py-0.5 rounded-full border border-amber-300 transition animate-pulse"
+                title="Xem hàng đợi ngoại tuyến"
               >
-                <Wifi className="w-3 h-3 text-emerald-600 flex-shrink-0" />
-                <span className="hidden md:inline">Trực tuyến</span>
-              </span>
-            ) : (
-              <span 
-                title="Không có mạng - dữ liệu sẽ lưu tạm ngoại tuyến"
-                className="flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"
-              >
-                <WifiOff className="w-3 h-3 text-amber-600 flex-shrink-0" />
-                <span className="hidden md:inline">Ngoại tuyến</span>
-              </span>
+                <CloudUpload className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
+                <span>{offlineQueueCount} chờ nộp</span>
+              </button>
             )}
+
+            {/* Online / Offline Status Toggle Button */}
+            <button
+              id="btn-toggle-offline-mode"
+              type="button"
+              onClick={onToggleOfflineMode}
+              className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border transition cursor-pointer ${
+                isOnline
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                  : 'text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100'
+              }`}
+              title={isOnline ? 'Nhấp để chuyển sang chế độ Ngoại tuyến (Offline)' : 'Nhấp để kết nối lại Trực tuyến (Online)'}
+            >
+              {isOnline ? (
+                <>
+                  <Wifi className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                  <span className="hidden md:inline">Trực tuyến</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="w-3 h-3 text-amber-600 flex-shrink-0" />
+                  <span className="hidden md:inline">Ngoại tuyến</span>
+                </>
+              )}
+            </button>
 
             {/* View Mode Toggle Button */}
             <button

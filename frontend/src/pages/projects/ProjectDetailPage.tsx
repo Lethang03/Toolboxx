@@ -130,6 +130,7 @@ export const ProjectDetailPage: React.FC = () => {
             return (
               <button
                 key={t.id}
+                id={`project-tab-${t.id}`}
                 onClick={() => setActiveTab(t.id)}
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                   isActive

@@ -16,7 +16,8 @@ import { QuestionRenderer } from '../components/survey/QuestionRenderer';
 import { SurveyNavigation } from '../components/survey/SurveyNavigation';
 import { SurveyReviewScreen } from '../components/survey/SurveyReviewScreen';
 import { SurveySuccessScreen } from '../components/survey/SurveySuccessScreen';
-import { AlertCircle, RotateCcw, Sparkles } from 'lucide-react';
+import { AlertCircle, RotateCcw, Sparkles, CloudUpload, CheckCircle2, Trash2, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { Button, Modal, Badge } from '../components/ui';
 
 export const PublicSurveyPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -42,6 +43,20 @@ export const PublicSurveyPage: React.FC = () => {
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [draftBanner, setDraftBanner] = useState<{ timestamp: number } | null>(null);
+
+  // Field Data Collection: Offline Queue & Sync States
+  const [offlineQueue, setOfflineQueue] = useState<any[]>(() => {
+    try {
+      const raw = localStorage.getItem('munashi_offline_queue');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isOfflineQueueModalOpen, setIsOfflineQueueModalOpen] = useState(false);
+  const [isOfflineConfirmModalOpen, setIsOfflineConfirmModalOpen] = useState(false);
+  const [lastOfflineSubmission, setLastOfflineSubmission] = useState<any | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const draftKey = `munashi_survey_draft_${id || 'default'}`;
 
@@ -377,6 +392,28 @@ export const PublicSurveyPage: React.FC = () => {
       return;
     }
 
+    // Offline mode: save to local queue
+    if (!isOnline) {
+      const offlineItem = {
+        id: 'offline-' + Date.now(),
+        submissionUuid: 'offline-' + Math.random().toString(36).substring(2, 14),
+        projectId: id || 'proj-1',
+        formId: schema?.id || 'form-proj-1',
+        formVersion: schema?.version || 'v1.0.0',
+        submittedAt: new Date().toISOString(),
+        data: { ...answers },
+        location,
+      };
+      const updatedQueue = [...offlineQueue, offlineItem];
+      setOfflineQueue(updatedQueue);
+      localStorage.setItem('munashi_offline_queue', JSON.stringify(updatedQueue));
+      localStorage.removeItem(draftKey);
+      setLastOfflineSubmission(offlineItem);
+      setIsOfflineConfirmModalOpen(true);
+      info('Đã lưu bài khảo sát vào Hàng đợi Ngoại tuyến (Offline Queue)');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const sub = await submissionService.createSubmission(
@@ -396,8 +433,41 @@ export const PublicSurveyPage: React.FC = () => {
     }
   };
 
+  const handleSyncOfflineQueue = async () => {
+    if (offlineQueue.length === 0) return;
+    setIsSyncing(true);
+    let count = 0;
+    try {
+      for (const item of offlineQueue) {
+        await submissionService.createSubmission(
+          item.projectId,
+          item.formId,
+          item.data,
+          item.location
+        );
+        count++;
+      }
+      setOfflineQueue([]);
+      localStorage.removeItem('munashi_offline_queue');
+      setIsOfflineQueueModalOpen(false);
+      success('Đồng bộ thành công!', `Đã gửi ${count} phiếu khảo sát ngoại tuyến lên máy chủ`);
+    } catch {
+      error('Lỗi khi đồng bộ dữ liệu ngoại tuyến');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleClearOfflineQueue = () => {
+    setOfflineQueue([]);
+    localStorage.removeItem('munashi_offline_queue');
+    setIsOfflineQueueModalOpen(false);
+    info('Đã xóa sạch hàng đợi ngoại tuyến');
+  };
+
   const handleResetForm = () => {
     setSubmittedUuid(null);
+    setIsOfflineConfirmModalOpen(false);
     setAnswers({
       survey_date: new Date().toISOString().split('T')[0],
       surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
@@ -455,6 +525,12 @@ export const PublicSurveyPage: React.FC = () => {
           onResetDraft={handleDiscardDraft}
           displayLang={displayLang}
           onToggleLang={() => setDisplayLang(l => l === 'vi' ? 'en' : 'vi')}
+          onToggleOfflineMode={() => {
+            setIsOnline(prev => !prev);
+            info(!isOnline ? 'Đã kích hoạt chế độ Trực tuyến' : 'Đã kích hoạt chế độ Ngoại tuyến (Offline)');
+          }}
+          offlineQueueCount={offlineQueue.length}
+          onOpenOfflineQueue={() => setIsOfflineQueueModalOpen(true)}
         />
 
         {/* Draft Recovery Notification Banner */}
@@ -606,6 +682,132 @@ export const PublicSurveyPage: React.FC = () => {
         onOpenReview={handleOpenReview}
         viewMode={viewMode}
       />
+
+      {/* Offline Submissions Queue Modal */}
+      <Modal
+        isOpen={isOfflineQueueModalOpen}
+        onClose={() => setIsOfflineQueueModalOpen(false)}
+        title="Hàng đợi Khảo sát Ngoại tuyến (Offline Queue)"
+        description="Danh sách các phiếu khảo sát được thu thập cục bộ trên thiết bị khi mất kết nối mạng"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="flex items-center justify-between bg-amber-50 p-3 rounded-xl border border-amber-200">
+            <div className="flex items-center gap-2">
+              <CloudUpload className="w-5 h-5 text-amber-600" />
+              <div>
+                <span className="font-bold text-slate-800">Hiện có {offlineQueue.length} phiếu chờ nộp</span>
+                <p className="text-[11px] text-slate-500">Các phiếu được lưu an toàn trong trình duyệt (localStorage)</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                id="btn-sync-all-offline"
+                size="sm"
+                variant="primary"
+                disabled={offlineQueue.length === 0 || isSyncing}
+                onClick={handleSyncOfflineQueue}
+                leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />}
+              >
+                {isSyncing ? 'Đang gửi...' : 'Đồng bộ ngay'}
+              </Button>
+            </div>
+          </div>
+
+          {offlineQueue.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-xl border border-slate-200">
+              Không có phiếu khảo sát nào đang chờ trong hàng đợi.
+            </div>
+          ) : (
+            <div className="max-h-60 overflow-y-auto space-y-2">
+              {offlineQueue.map((item, idx) => (
+                <div key={item.id || idx} className="p-3 bg-white rounded-lg border border-slate-200 flex items-center justify-between shadow-2xs">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-semibold text-slate-800">{item.submissionUuid}</span>
+                      <Badge variant="warning">Chờ đồng bộ</Badge>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-2">
+                      <span>Chủ hộ: <strong>{item.data?.household_head || 'Chưa nhập'}</strong></span>
+                      <span>•</span>
+                      <span>Lưu lúc: {new Date(item.submittedAt).toLocaleTimeString('vi-VN')}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex justify-between items-center pt-3 border-t border-slate-100">
+            <Button
+              id="btn-clear-offline-queue"
+              variant="outline"
+              size="sm"
+              disabled={offlineQueue.length === 0}
+              onClick={handleClearOfflineQueue}
+              className="text-rose-600 hover:bg-rose-50 border-rose-200 text-xs"
+              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+            >
+              Xóa sạch hàng đợi
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsOfflineQueueModalOpen(false)}
+            >
+              Đóng
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Offline Submitted Success Modal */}
+      <Modal
+        isOpen={isOfflineConfirmModalOpen}
+        onClose={() => setIsOfflineConfirmModalOpen(false)}
+        title="Đã lưu vào Hàng đợi Ngoại tuyến Thành công!"
+        description="Phiếu khảo sát được bảo vệ an toàn trên thiết bị và sẽ đồng bộ khi có mạng"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 flex items-start gap-3">
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-bold text-emerald-900 text-sm">Ghi nhận phiếu ngoại tuyến</h4>
+              <p className="text-emerald-700 mt-1">
+                Thiết bị hiện đang ở chế độ ngoại tuyến. Dữ liệu đã được lưu trữ cục bộ với mã định danh duy nhất:
+              </p>
+              <div className="mt-2 font-mono text-[11px] bg-white px-2 py-1 rounded border border-emerald-300 text-slate-800 inline-block font-semibold">
+                {lastOfflineSubmission?.submissionUuid}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1 text-slate-600">
+            <div>Chủ hộ: <strong className="text-slate-800">{lastOfflineSubmission?.data?.household_head || 'Chưa nhập'}</strong></div>
+            <div>Điều tra viên: <strong className="text-slate-800">{lastOfflineSubmission?.data?.surveyor_name || 'Vô danh'}</strong></div>
+            <div>Tọa độ GPS: <strong className="text-slate-800">{lastOfflineSubmission?.location ? `${lastOfflineSubmission.location.latitude.toFixed(4)}, ${lastOfflineSubmission.location.longitude.toFixed(4)}` : 'Chưa có'}</strong></div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button
+              id="btn-view-queue-now"
+              variant="outline"
+              onClick={() => {
+                setIsOfflineConfirmModalOpen(false);
+                setIsOfflineQueueModalOpen(true);
+              }}
+            >
+              Xem hàng đợi ({offlineQueue.length})
+            </Button>
+            <Button
+              id="btn-next-offline-interview"
+              variant="primary"
+              onClick={handleResetForm}
+            >
+              Phỏng vấn phiếu mới tiếp theo
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

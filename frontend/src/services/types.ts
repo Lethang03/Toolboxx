@@ -65,9 +65,10 @@ export interface IFormService {
 }
 
 export interface ISubmissionService {
-  getSubmissions(projectId: string, filter?: { status?: string; search?: string }): Promise<Submission[]>;
+  getSubmissions(projectId: string, filter?: { status?: string; search?: string; gps?: 'all' | 'has_gps' | 'no_gps' }): Promise<Submission[]>;
   getSubmissionById(id: string): Promise<Submission | null>;
   createSubmission(projectId: string, formId: string, data: Record<string, any>, location?: any): Promise<Submission>;
+  duplicateSubmission(id: string): Promise<Submission>;
   updateSubmission(id: string, data: Record<string, any>): Promise<Submission>;
   updateValidationStatus(id: string, status: ValidationStatus): Promise<Submission>;
   bulkUpdateStatus(ids: string[], status: ValidationStatus): Promise<void>;

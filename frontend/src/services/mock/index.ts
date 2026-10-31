@@ -660,11 +660,16 @@ ${bodyFields}
 };
 
 export const mockSubmissionService: ISubmissionService = {
-  async getSubmissions(projectId: string, filter?: { status?: string; search?: string }): Promise<Submission[]> {
+  async getSubmissions(projectId: string, filter?: { status?: string; search?: string; gps?: 'all' | 'has_gps' | 'no_gps' }): Promise<Submission[]> {
     await delay(120);
     let list = MockStore.getSubmissions(projectId);
     if (filter?.status && filter.status !== 'all') {
       list = list.filter(s => s.validationStatus === filter.status);
+    }
+    if (filter?.gps === 'has_gps') {
+      list = list.filter(s => !!s.location);
+    } else if (filter?.gps === 'no_gps') {
+      list = list.filter(s => !s.location);
     }
     if (filter?.search) {
       const q = filter.search.toLowerCase();
@@ -708,6 +713,37 @@ export const mockSubmissionService: ISubmissionService = {
       p.lastSubmissionAt = newSub.submittedAt;
       MockStore.saveProjects(projs);
     }
+    return newSub;
+  },
+  async duplicateSubmission(id: string): Promise<Submission> {
+    await delay(200);
+    const all = MockStore.getSubmissions();
+    const orig = all.find(s => s.id === id);
+    if (!orig) throw new Error('Submission not found');
+    const duplicatedData = { ...orig.data };
+    if (duplicatedData.household_head) {
+      duplicatedData.household_head = `${duplicatedData.household_head} (Bản sao)`;
+    }
+    const newSub: Submission = {
+      ...orig,
+      id: 'sub-' + Date.now(),
+      submissionUuid: 'd4a5b6c7-8e9f-4a1b-9c2d-' + Math.random().toString(36).substring(2, 14),
+      validationStatus: 'submitted',
+      data: duplicatedData,
+      submittedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    all.unshift(newSub);
+    MockStore.saveSubmissions(all);
+
+    const projs = MockStore.getProjects();
+    const p = projs.find(x => x.id === orig.projectId);
+    if (p) {
+      p.submissionCount += 1;
+      p.lastSubmissionAt = newSub.submittedAt;
+      MockStore.saveProjects(projs);
+    }
+    await mockAuditService.logAction('DUPLICATE_SUBMISSION', 'Submission', newSub.id, { originalId: id });
     return newSub;
   },
   async updateSubmission(id: string, data: Record<string, any>): Promise<Submission> {
