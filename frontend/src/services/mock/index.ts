@@ -60,6 +60,10 @@ export const mockAuthService: IAuthService = {
     await delay(200);
     return code === '123456' || code.length === 6;
   },
+  async setupMfa(): Promise<{ secret: string; qr_code_uri: string; backup_codes: string[] }> {
+    await delay(100);
+    return { secret: 'MOCK-ONLY-SECRET', qr_code_uri: 'otpauth://mock', backup_codes: [] };
+  },
   async forgotPassword(email: string): Promise<boolean> {
     await delay(200);
     return true;

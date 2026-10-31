@@ -17,6 +17,7 @@ export interface IAuthService {
   register(email: string, pass: string, fullName: string): Promise<User>;
   logout(): Promise<void>;
   verifyMfa(code: string): Promise<boolean>;
+  setupMfa(): Promise<{ secret: string; qr_code_uri: string; backup_codes: string[] }>;
   forgotPassword(email: string): Promise<boolean>;
   resetPassword(token: string, pass: string): Promise<boolean>;
   getApiTokens(): Promise<ApiToken[]>;

@@ -161,6 +161,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '120/minute',
         'user': '600/minute',
+        'login': os.environ.get('LOGIN_THROTTLE_RATE', '10/minute'),
+        'mfa': os.environ.get('MFA_THROTTLE_RATE', '10/minute'),
     }
 }
 
@@ -188,7 +190,9 @@ SPECTACULAR_SETTINGS = {
 }
 
 # CORS settings
-CORS_ALLOW_ALL_ORIGINS = True  # Development convenience; in production restricted to FRONTEND_URL
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://127.0.0.1:5173')
+CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
     'accept',
@@ -203,6 +207,11 @@ CORS_ALLOW_HEADERS = [
     'x-organization-id',
 ]
 
-FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://127.0.0.1:5173')
+AUTH_REFRESH_COOKIE = 'munashi_refresh'
+AUTH_COOKIE_SECURE = os.environ.get('AUTH_COOKIE_SECURE', str(not DEBUG)).lower() in ('1', 'true', 'yes')
+AUTH_COOKIE_SAMESITE = os.environ.get('AUTH_COOKIE_SAMESITE', 'Lax')
+AUTH_COOKIE_PATH = '/api/v1/auth/'
+CSRF_COOKIE_SECURE = AUTH_COOKIE_SECURE
+CSRF_COOKIE_SAMESITE = AUTH_COOKIE_SAMESITE
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@munashi.local')
 EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')

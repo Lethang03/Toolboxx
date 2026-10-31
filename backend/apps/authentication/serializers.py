@@ -8,7 +8,7 @@ from .models import User, ApiToken
 class UserSerializer(serializers.ModelSerializer):
     fullName = serializers.CharField(source='full_name', read_only=True)
     avatarUrl = serializers.CharField(source='avatar_url', read_only=True)
-    organizationId = serializers.CharField(source='organization_id', read_only=True)
+    organizationId = serializers.SerializerMethodField()
     isMfaEnabled = serializers.BooleanField(source='is_mfa_enabled', read_only=True)
     createdAt = serializers.DateTimeField(source='created_at', read_only=True)
 
@@ -21,6 +21,10 @@ class UserSerializer(serializers.ModelSerializer):
             'isMfaEnabled', 'created_at', 'createdAt'
         ]
         read_only_fields = ['id', 'email', 'role', 'created_at']
+
+    def get_organizationId(self, obj):
+        membership = obj.org_memberships.order_by('joined_at').first()
+        return membership.organization_id if membership else None
 
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField()

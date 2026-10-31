@@ -3,7 +3,15 @@
 // ==============================================================================
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
-let refreshToken: string | null = null;
+let accessToken: string | null = null;
+let refreshRequest: Promise<{ token: string }> | null = null;
+
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const prefix = `${encodeURIComponent(name)}=`;
+  const item = document.cookie.split('; ').find((part) => part.startsWith(prefix));
+  return item ? decodeURIComponent(item.slice(prefix.length)) : null;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -18,22 +26,19 @@ export class ApiError extends Error {
 }
 
 export const apiClient = {
-  setRefreshToken(token: string | null): void { refreshToken = token; },
-  getRefreshToken(): string | null { return refreshToken; },
   getToken(): string | null {
-    return localStorage.getItem('munashi_token');
+    return accessToken;
   },
 
   setToken(token: string): void {
-    localStorage.setItem('munashi_token', token);
+    accessToken = token;
   },
 
   removeToken(): void {
-    localStorage.removeItem('munashi_token');
-    refreshToken = null;
+    accessToken = null;
   },
 
-  async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  async request<T>(endpoint: string, options: RequestInit = {}, allowRefresh = true): Promise<T> {
     const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
     
     const headers: Record<string, string> = {
@@ -41,6 +46,12 @@ export const apiClient = {
       'Accept': 'application/json',
       ...(options.headers as Record<string, string> || {}),
     };
+
+    const method = (options.method || 'GET').toUpperCase();
+    const csrf = getCookie('csrftoken');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrf && !headers['X-CSRFToken']) {
+      headers['X-CSRFToken'] = csrf;
+    }
 
     const token = this.getToken();
     if (token && !headers['Authorization']) {
@@ -55,7 +66,29 @@ export const apiClient = {
     const response = await fetch(url, {
       ...options,
       headers,
+      credentials: 'include',
     });
+
+    if (response.status === 401 && allowRefresh && !endpoint.includes('/auth/token/refresh/')) {
+      if (!refreshRequest) {
+        const refreshCsrf = getCookie('csrftoken');
+        refreshRequest = fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: refreshCsrf ? { 'X-CSRFToken': refreshCsrf } : {},
+        }).then(async (refreshResponse) => {
+          if (!refreshResponse.ok) throw new ApiError('Session expired', refreshResponse.status);
+          return refreshResponse.json() as Promise<{ token: string }>;
+        }).finally(() => { refreshRequest = null; });
+      }
+      try {
+        const session = await refreshRequest;
+        this.setToken(session.token);
+        return this.request<T>(endpoint, options, false);
+      } catch {
+        this.removeToken();
+      }
+    }
 
     if (response.status === 204) {
       return {} as T;

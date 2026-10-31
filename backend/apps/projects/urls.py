@@ -1,14 +1,14 @@
 from django.urls import path
 from .views import (
     ProjectListCreateView, ProjectDetailView, ProjectCloneView,
-    ProjectTrashListView, ProjectCollaboratorsView, ProjectCollaboratorDetailView,
+    ProjectTrashCollectionView, ProjectTrashActionView, ProjectCollaboratorsView, ProjectCollaboratorDetailView,
     ProjectOwnershipTransferView, FormSchemaView, FormDeployView, FormVersionListView
 )
 
 urlpatterns = [
     path('', ProjectListCreateView.as_view(), name='project-list-create'),
-    path('trash/', ProjectTrashListView.as_view(), name='project-trash-list'),
-    path('trash/<str:pk>/', ProjectTrashListView.as_view(), name='project-trash-action'),
+    path('trash/', ProjectTrashCollectionView.as_view(), name='project-trash-list'),
+    path('trash/<str:pk>/', ProjectTrashActionView.as_view(), name='project-trash-action'),
     path('<str:pk>/', ProjectDetailView.as_view(), name='project-detail'),
     path('<str:pk>/clone/', ProjectCloneView.as_view(), name='project-clone'),
     path('<str:pk>/collaborators/', ProjectCollaboratorsView.as_view(), name='project-collaborators'),

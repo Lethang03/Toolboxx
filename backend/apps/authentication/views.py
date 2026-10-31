@@ -3,12 +3,16 @@ from django.utils import timezone
 from django.db import transaction
 from django.core.mail import send_mail
 from django.conf import settings
+from django.middleware.csrf import get_token
+from django.utils.crypto import constant_time_compare
 from rest_framework import status, views, permissions, serializers
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from .models import User, ApiToken, PasswordResetToken
+from .throttles import LoginRateThrottle, MfaRateThrottle
 from .serializers import (
     UserSerializer, RegisterSerializer, LoginSerializer, 
     ChangePasswordSerializer, ProfileUpdateSerializer, ApiTokenSerializer
@@ -24,6 +28,27 @@ class EmptySerializer(serializers.Serializer):
 
 class DocumentedAPIView(views.APIView):
     serializer_class = EmptySerializer
+
+
+def _set_session_cookies(response, refresh, request):
+    response.set_cookie(settings.AUTH_REFRESH_COOKIE, str(refresh),
+                        max_age=int(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'].total_seconds()),
+                        httponly=True, secure=settings.AUTH_COOKIE_SECURE,
+                        samesite=settings.AUTH_COOKIE_SAMESITE, path=settings.AUTH_COOKIE_PATH)
+    get_token(request)
+    return response
+
+
+def _clear_session_cookie(response):
+    response.delete_cookie(settings.AUTH_REFRESH_COOKIE, path=settings.AUTH_COOKIE_PATH,
+                           samesite=settings.AUTH_COOKIE_SAMESITE)
+    return response
+
+
+def _has_valid_csrf(request):
+    cookie = request.COOKIES.get(settings.CSRF_COOKIE_NAME, '')
+    header = request.headers.get('X-CSRFToken', '')
+    return bool(cookie and header and constant_time_compare(cookie, header))
 
 class RegisterView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
@@ -46,14 +71,15 @@ class RegisterView(DocumentedAPIView):
             request=request
         )
 
-        return Response({
+        response = Response({
             'user': UserSerializer(user).data,
             'token': str(refresh.access_token),
-            'refresh': str(refresh),
         }, status=status.HTTP_201_CREATED)
+        return _set_session_cookies(response, refresh, request)
 
 class LoginView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -86,11 +112,8 @@ class LoginView(DocumentedAPIView):
         # Check Multi-Factor Authentication
         if user.is_mfa_enabled:
             if not otp:
-                # Issue temporary MFA verification token
-                temp_token = RefreshToken.for_user(user)
                 return Response({
                     'mfa_required': True,
-                    'mfa_temp_token': str(temp_token.access_token),
                     'message': 'Vui lòng nhập mã xác thực 2 lớp (TOTP).'
                 }, status=status.HTTP_200_OK)
             
@@ -121,17 +144,48 @@ class LoginView(DocumentedAPIView):
             request=request
         )
 
-        return Response({
+        response = Response({
             'user': UserSerializer(user).data,
             'token': str(refresh.access_token),
-            'refresh': str(refresh),
         }, status=status.HTTP_200_OK)
+        return _set_session_cookies(response, refresh, request)
+
+
+class CookieRefreshView(DocumentedAPIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        if not _has_valid_csrf(request):
+            return Response({'error': 'CSRF validation failed.'}, status=status.HTTP_403_FORBIDDEN)
+        raw_refresh = request.COOKIES.get(settings.AUTH_REFRESH_COOKIE)
+        if not raw_refresh:
+            return Response({'error': 'Refresh session is missing.'}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            old_refresh = RefreshToken(raw_refresh)
+            with transaction.atomic():
+                outstanding = OutstandingToken.objects.select_for_update().get(
+                    jti=old_refresh[settings.SIMPLE_JWT.get('JTI_CLAIM', 'jti')]
+                )
+                if BlacklistedToken.objects.filter(token=outstanding).exists():
+                    raise TokenError('Token is blacklisted')
+                user = User.objects.get(
+                    pk=old_refresh[settings.SIMPLE_JWT['USER_ID_CLAIM']], is_active=True
+                )
+                old_refresh.blacklist()
+                new_refresh = RefreshToken.for_user(user)
+        except (TokenError, User.DoesNotExist, OutstandingToken.DoesNotExist, KeyError):
+            return Response({'error': 'Refresh session is invalid or expired.'}, status=status.HTTP_401_UNAUTHORIZED)
+        response = Response({'user': UserSerializer(user).data, 'token': str(new_refresh.access_token)})
+        return _set_session_cookies(response, new_refresh, request)
 
 class LogoutView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        refresh_token = request.data.get('refresh')
+        if not _has_valid_csrf(request):
+            return Response({'error': 'CSRF validation failed.'}, status=status.HTTP_403_FORBIDDEN)
+        refresh_token = request.COOKIES.get(settings.AUTH_REFRESH_COOKIE)
         if refresh_token:
             try:
                 token = RefreshToken(refresh_token)
@@ -148,7 +202,8 @@ class LogoutView(DocumentedAPIView):
             request=request
         )
 
-        return Response({'message': 'Đăng xuất thành công.'}, status=status.HTTP_200_OK)
+        response = Response({'message': 'Logged out successfully.'}, status=status.HTTP_200_OK)
+        return _clear_session_cookie(response)
 
 class MeView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -230,8 +285,12 @@ class ResetPasswordView(DocumentedAPIView):
 
 class MfaSetupView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [MfaRateThrottle]
 
     def post(self, request):
+        if request.user.is_mfa_enabled and not request.user.check_password(request.data.get('password', '')):
+            return Response({'error': 'Password confirmation is required to replace MFA.'},
+                            status=status.HTTP_403_FORBIDDEN)
         secret = generate_mfa_secret()
         qr_uri = get_totp_uri(secret, request.user.email)
         raw_backups, hashed_backups = generate_backup_codes(8)
@@ -250,6 +309,7 @@ class MfaSetupView(DocumentedAPIView):
 
 class MfaVerifyView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [MfaRateThrottle]
 
     def post(self, request):
         code = request.data.get('code', '').strip()
@@ -274,6 +334,7 @@ class MfaVerifyView(DocumentedAPIView):
 
 class MfaDisableView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [MfaRateThrottle]
 
     def post(self, request):
         password = request.data.get('password', '')

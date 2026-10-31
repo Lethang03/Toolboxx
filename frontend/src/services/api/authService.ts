@@ -6,12 +6,21 @@ import { IAuthService } from '../types';
 import { User, ApiToken } from '../../types';
 import { apiClient } from './client';
 
+let sessionRestorePromise: Promise<{ user: User; token: string }> | null = null;
+
 export class ApiAuthService implements IAuthService {
   async getCurrentUser(): Promise<User | null> {
-    const token = apiClient.getToken();
-    if (!token) return null;
-
     try {
+      if (!apiClient.getToken()) {
+        if (!sessionRestorePromise) {
+          sessionRestorePromise = apiClient.post<{ user: User; token: string }>('/auth/token/refresh/');
+        }
+        const session = await sessionRestorePromise.finally(() => {
+          sessionRestorePromise = null;
+        });
+        apiClient.setToken(session.token);
+        return session.user;
+      }
       const user = await apiClient.get<User>('/auth/me/');
       return user;
     } catch (err) {
@@ -34,28 +43,23 @@ export class ApiAuthService implements IAuthService {
     }
 
     apiClient.setToken(response.token);
-    if (response.refresh) {
-      apiClient.setRefreshToken(response.refresh);
-    }
     return { user: response.user, token: response.token };
   }
 
   async register(email: string, pass: string, fullName: string): Promise<User> {
-    const response = await apiClient.post<{ user: User; token: string; refresh: string }>('/auth/register/', {
+    const response = await apiClient.post<{ user: User; token: string }>('/auth/register/', {
       email,
       password: pass,
       fullName,
     });
 
     apiClient.setToken(response.token);
-    apiClient.setRefreshToken(response.refresh);
     return response.user;
   }
 
   async logout(): Promise<void> {
-    const refresh = apiClient.getRefreshToken();
     try {
-      await apiClient.post('/auth/logout/', { refresh });
+      await apiClient.post('/auth/logout/');
     } catch (err) {
       // Ignored during logout
     } finally {
@@ -71,6 +75,10 @@ export class ApiAuthService implements IAuthService {
     } catch {
       return false;
     }
+  }
+
+  async setupMfa(): Promise<{ secret: string; qr_code_uri: string; backup_codes: string[] }> {
+    return apiClient.post('/auth/mfa/setup/');
   }
 
   async forgotPassword(email: string): Promise<boolean> {

@@ -10,7 +10,7 @@ import {
 import { Button, Card, Badge, Modal } from '../components/ui';
 
 export const ProfilePage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, verifyMfa } = useAuth();
   const { success, error, info } = useToast();
 
   const [tokens, setTokens] = useState<ApiToken[]>([]);
@@ -32,9 +32,8 @@ export const ProfilePage: React.FC = () => {
   // MFA state
   const [mfaCode, setMfaCode] = useState('');
   const [mfaActive, setMfaActive] = useState(user?.mfaEnabled ?? true);
-  const [backupCodes] = useState([
-    '4819-2041', '9012-3847', '5512-9981', '7731-0294', '6620-1193'
-  ]);
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
 
   // Password change state
   const [currPassword, setCurrPassword] = useState('');
@@ -92,24 +91,30 @@ export const ProfilePage: React.FC = () => {
     setConfirmPassword('');
   };
 
-  const handleToggleMfa = () => {
+  const handleToggleMfa = async () => {
     if (mfaActive) {
-      setMfaActive(false);
-      info('Đã tắt xác thực 2 yếu tố (MFA)');
+      info('Tắt MFA yêu cầu xác nhận mật khẩu trong luồng bảo mật tài khoản.');
     } else {
-      setIsMfaModalOpen(true);
+      try {
+        const setup = await authService.setupMfa();
+        setMfaSecret(setup.secret);
+        setBackupCodes(setup.backup_codes);
+        setIsMfaModalOpen(true);
+      } catch {
+        error('Không thể khởi tạo MFA. Vui lòng thử lại.');
+      }
     }
   };
 
-  const handleVerifyMfaSetup = (e: React.FormEvent) => {
+  const handleVerifyMfaSetup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mfaCode === '123456' || mfaCode.length === 6) {
+    if (await verifyMfa(mfaCode)) {
       setMfaActive(true);
       setIsMfaModalOpen(false);
       setMfaCode('');
       success('Kích hoạt MFA thành công', 'Tài khoản đã được bảo vệ bằng Google Authenticator');
     } else {
-      error('Mã OTP không đúng (gợi ý: nhập 123456)');
+      error('Mã OTP không đúng hoặc đã hết hạn');
     }
   };
 
@@ -547,11 +552,11 @@ export const ProfilePage: React.FC = () => {
             </div>
           </div>
           <p className="text-slate-600 text-xs">
-            Khóa bí mật dự phòng: <code id="mfa-secret-key" className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-slate-800">JBSWY3DPEHPK3PXP</code>
+            Khóa bí mật dự phòng: <code id="mfa-secret-key" className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-slate-800">{mfaSecret}</code>
           </p>
 
           <div className="text-left">
-            <label className="block font-semibold text-slate-700">Nhập mã 6 chữ số từ app (Thử nghiệm: 123456)</label>
+            <label className="block font-semibold text-slate-700">Nhập mã 6 chữ số từ ứng dụng xác thực</label>
             <input
               id="input-mfa-otp"
               type="text"
@@ -559,7 +564,7 @@ export const ProfilePage: React.FC = () => {
               maxLength={6}
               value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value)}
-              placeholder="123456"
+              placeholder="••••••"
               className="mt-1 w-full text-center text-lg font-mono tracking-widest border border-slate-300 rounded-lg px-3 py-2"
             />
           </div>

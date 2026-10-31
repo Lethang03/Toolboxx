@@ -2,8 +2,10 @@ import secrets
 from datetime import timedelta
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 from rest_framework import views, status, permissions, serializers
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema
 
 from .models import Organization, OrganizationMember, OrganizationInvitation
 from .serializers import (
@@ -21,6 +23,7 @@ class DocumentedAPIView(views.APIView):
 class OrganizationListCreateView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(operation_id='organizations_list')
     def get(self, request):
         # Return organizations where user is owner or member
         org_ids = OrganizationMember.objects.filter(user=request.user).values_list('organization_id', flat=True)
@@ -46,6 +49,7 @@ class OrganizationListCreateView(DocumentedAPIView):
 class OrganizationDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(operation_id='organizations_retrieve')
     def get(self, request, pk):
         org = get_object_or_404(Organization, id=pk)
         if not OrganizationMember.objects.filter(organization=org, user=request.user).exists():
@@ -103,6 +107,13 @@ class OrganizationInviteView(DocumentedAPIView):
         if OrganizationMember.objects.filter(organization=org, user__email=email).exists():
             return Response({'error': 'Người dùng này đã là thành viên của tổ chức.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        pending = OrganizationInvitation.objects.filter(
+            organization=org, email=email, status='pending'
+        )
+        if pending.filter(expires_at__gt=timezone.now()).exists():
+            return Response({'error': 'An active invitation already exists.'}, status=status.HTTP_409_CONFLICT)
+        pending.update(status='revoked')
+
         token = secrets.token_urlsafe(24)
         expires_at = timezone.now() + timedelta(days=7)
 
@@ -129,14 +140,20 @@ class OrganizationInviteView(DocumentedAPIView):
 class OrganizationAcceptInviteView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request):
         token = request.data.get('token') or request.data.get('invite_token')
         if not token:
             return Response({'error': 'Mã lời mời không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        invite = get_object_or_404(OrganizationInvitation, token=token, status='pending')
+        invite = get_object_or_404(
+            OrganizationInvitation.objects.select_for_update(), token=token, status='pending'
+        )
         if invite.expires_at < timezone.now():
             return Response({'error': 'Mã lời mời đã hết hạn.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if invite.email.lower() != request.user.email.lower():
+            return Response({'error': 'This invitation belongs to another account.'}, status=status.HTTP_403_FORBIDDEN)
 
         # Add user as member
         member, created = OrganizationMember.objects.get_or_create(
@@ -165,13 +182,16 @@ class OrganizationAcceptInviteView(DocumentedAPIView):
 class OrganizationMemberDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def put(self, request, pk, member_id):
-        org = get_object_or_404(Organization, id=pk)
+        org = get_object_or_404(Organization.objects.select_for_update(), id=pk)
         current_member = OrganizationMember.objects.filter(organization=org, user=request.user).first()
         if not current_member or current_member.role not in ('owner', 'admin'):
             return Response({'error': 'Bạn không có quyền thay đổi vai trò thành viên.'}, status=status.HTTP_403_FORBIDDEN)
 
-        target_member = get_object_or_404(OrganizationMember, id=member_id, organization=org)
+        target_member = get_object_or_404(
+            OrganizationMember.objects.select_for_update(), id=member_id, organization=org
+        )
         new_role = request.data.get('role')
 
         if new_role not in ('owner', 'admin', 'member', 'viewer'):
@@ -181,9 +201,19 @@ class OrganizationMemberDetailView(DocumentedAPIView):
         if target_member.role == 'owner' and current_member.role != 'owner':
             return Response({'error': 'Chỉ Chủ sở hữu mới có quyền thay đổi vai trò của Chủ sở hữu.'}, status=status.HTTP_403_FORBIDDEN)
 
+        if (target_member.role == 'owner' and new_role != 'owner' and
+                OrganizationMember.objects.filter(organization=org, role='owner').count() <= 1):
+            return Response({'error': 'The final organization owner cannot be demoted.'}, status=status.HTTP_409_CONFLICT)
+
         old_role = target_member.role
         target_member.role = new_role
         target_member.save(update_fields=['role'])
+        if org.owner_id == target_member.user_id and new_role != 'owner':
+            replacement = OrganizationMember.objects.filter(
+                organization=org, role='owner'
+            ).exclude(pk=target_member.pk).first()
+            org.owner = replacement.user
+            org.save(update_fields=['owner'])
 
         AuditEvent.log(
             user=request.user,
@@ -196,17 +226,27 @@ class OrganizationMemberDetailView(DocumentedAPIView):
 
         return Response(OrganizationMemberSerializer(target_member).data)
 
+    @transaction.atomic
     def delete(self, request, pk, member_id):
-        org = get_object_or_404(Organization, id=pk)
+        org = get_object_or_404(Organization.objects.select_for_update(), id=pk)
         current_member = OrganizationMember.objects.filter(organization=org, user=request.user).first()
         if not current_member or current_member.role not in ('owner', 'admin'):
             return Response({'error': 'Bạn không có quyền xóa thành viên này.'}, status=status.HTTP_403_FORBIDDEN)
 
-        target_member = get_object_or_404(OrganizationMember, id=member_id, organization=org)
-        if target_member.role == 'owner':
-            return Response({'error': 'Không thể xóa Chủ sở hữu tổ chức.'}, status=status.HTTP_400_BAD_REQUEST)
-
+        target_member = get_object_or_404(
+            OrganizationMember.objects.select_for_update(), id=member_id, organization=org
+        )
+        if (target_member.role == 'owner' and
+                OrganizationMember.objects.filter(organization=org, role='owner').count() <= 1):
+            return Response({'error': 'The final organization owner cannot be removed.'},
+                            status=status.HTTP_409_CONFLICT)
         member_email = target_member.user.email
+        if org.owner_id == target_member.user_id:
+            replacement = OrganizationMember.objects.filter(
+                organization=org, role='owner'
+            ).exclude(pk=target_member.pk).first()
+            org.owner = replacement.user
+            org.save(update_fields=['owner'])
         target_member.delete()
 
         AuditEvent.log(
@@ -219,6 +259,27 @@ class OrganizationMemberDetailView(DocumentedAPIView):
         )
 
         return Response({'message': 'Đã xóa thành viên khỏi tổ chức.'})
+
+class OrganizationInvitationDetailView(DocumentedAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, pk, invite_id):
+        org = get_object_or_404(Organization.objects.select_for_update(), id=pk)
+        actor = OrganizationMember.objects.filter(organization=org, user=request.user).first()
+        if not actor or actor.role not in ('owner', 'admin'):
+            return Response({'error': 'Invitation cancellation is not permitted.'}, status=status.HTTP_403_FORBIDDEN)
+        invite = get_object_or_404(
+            OrganizationInvitation.objects.select_for_update(), id=invite_id, organization=org
+        )
+        if invite.status != 'pending':
+            return Response({'error': 'Only pending invitations can be cancelled.'}, status=status.HTTP_409_CONFLICT)
+        invite.status = 'revoked'
+        invite.save(update_fields=['status'])
+        AuditEvent.log(user=request.user, action='REVOKE_INVITATION',
+                       resource_type='OrganizationInvitation', resource_id=invite.id, request=request)
+        return Response({'message': 'Invitation cancelled.'})
+
 
 class OrganizationUsageView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]

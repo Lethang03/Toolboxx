@@ -158,7 +158,7 @@ export const LoginPage: React.FC = () => {
                 </div>
                 <h3 className="text-base font-bold text-slate-900">Xác thực 2 yếu tố (TOTP)</h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Nhập mã 6 chữ số từ ứng dụng Google Authenticator (Nhập <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold">123456</code> để thử nghiệm).
+                  Nhập mã 6 chữ số từ ứng dụng Google Authenticator.
                 </p>
               </div>
 
@@ -170,7 +170,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                   required
                   autoFocus
-                  placeholder="123456"
+                  placeholder="••••••"
                   className="block w-full text-center tracking-widest text-2xl font-mono py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
                 />
               </div>

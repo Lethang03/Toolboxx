@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.db import transaction, IntegrityError
 from rest_framework import views, status, permissions, serializers
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema
 
 from .models import (
     Project, ProjectCollaborator, OwnershipTransferRecord, 
@@ -27,6 +28,7 @@ class DocumentedAPIView(views.APIView):
 class ProjectListCreateView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(operation_id='projects_list')
     def get(self, request):
         queryset = projects_visible_to(request.user).filter(is_trashed=False)
 
@@ -122,6 +124,7 @@ class ProjectListCreateView(DocumentedAPIView):
 class ProjectDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(operation_id='projects_retrieve')
     def get(self, request, pk):
         project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         return Response(ProjectSerializer(project).data)
@@ -238,6 +241,14 @@ class ProjectTrashListView(DocumentedAPIView):
 
         return Response({'message': msg})
 
+
+class ProjectTrashCollectionView(ProjectTrashListView):
+    http_method_names = ['get', 'head', 'options']
+
+
+class ProjectTrashActionView(ProjectTrashListView):
+    http_method_names = ['post', 'head', 'options']
+
 class ProjectCollaboratorsView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -313,31 +324,40 @@ class ProjectOwnershipTransferView(DocumentedAPIView):
         return Response(OwnershipTransferSerializer(records, many=True).data)
 
     def post(self, request, pk):
-        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'owner')
-        new_owner_id = request.data.get('newOwnerId')
-        reason = request.data.get('reason', '')
+        with transaction.atomic():
+            project = require_project_access(
+                request.user, get_object_or_404(Project.objects.select_for_update(), id=pk), 'owner'
+            )
+            if project.is_trashed or project.status == 'archived':
+                return Response({'error': 'Archived or trashed projects cannot be transferred.'},
+                                status=status.HTTP_409_CONFLICT)
+            expected_owner_id = request.data.get('expectedOwnerId')
+            if expected_owner_id and str(project.owner_id) != str(expected_owner_id):
+                return Response({'error': 'Project ownership changed; reload before retrying.'},
+                                status=status.HTTP_409_CONFLICT)
+            new_owner_id = request.data.get('newOwnerId')
+            reason = request.data.get('reason', '')
 
-        new_owner = get_object_or_404(User, id=new_owner_id)
-        prev_owner = project.owner
+            new_owner = get_object_or_404(User, id=new_owner_id)
+            if not OrganizationMember.objects.filter(
+                organization=project.organization, user=new_owner
+            ).exists():
+                return Response({'error': 'The new owner must belong to the project organization.'},
+                                status=status.HTTP_400_BAD_REQUEST)
+            prev_owner = project.owner
 
-        project.owner = new_owner
-        project.save(update_fields=['owner'])
+            project.owner = new_owner
+            project.save(update_fields=['owner'])
 
-        transfer = OwnershipTransferRecord.objects.create(
-            project=project,
-            previous_owner=prev_owner,
-            new_owner=new_owner,
-            reason=reason
-        )
+            transfer = OwnershipTransferRecord.objects.create(
+                project=project, previous_owner=prev_owner, new_owner=new_owner, reason=reason
+            )
 
-        AuditEvent.log(
-            user=request.user,
-            action='TRANSFER_PROJECT_OWNERSHIP',
-            resource_type='Project',
-            resource_id=project.id,
-            resource_name=f"{project.title}: {prev_owner.email} -> {new_owner.email}",
-            request=request
-        )
+            AuditEvent.log(
+                user=request.user, action='TRANSFER_PROJECT_OWNERSHIP', resource_type='Project',
+                resource_id=project.id,
+                resource_name=f"{project.title}: {prev_owner.email} -> {new_owner.email}", request=request
+            )
 
         return Response(OwnershipTransferSerializer(transfer).data, status=status.HTTP_201_CREATED)
 
