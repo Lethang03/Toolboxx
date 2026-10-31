@@ -39,3 +39,4 @@ export const useOrg = () => {
   if (!context) throw new Error('useOrg must be used within OrgProvider');
   return context;
 };
+

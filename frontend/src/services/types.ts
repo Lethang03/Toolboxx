@@ -14,6 +14,8 @@ export interface IAuthService {
   register(email: string, pass: string, fullName: string): Promise<User>;
   logout(): Promise<void>;
   verifyMfa(code: string): Promise<boolean>;
+  forgotPassword(email: string): Promise<boolean>;
+  resetPassword(token: string, pass: string): Promise<boolean>;
   getApiTokens(): Promise<ApiToken[]>;
   createApiToken(name: string): Promise<ApiToken>;
   revokeApiToken(id: string): Promise<void>;
@@ -100,3 +102,4 @@ export interface IAuditService {
 export interface IAdminService {
   getSystemMetrics(): Promise<SystemMetrics>;
 }
+

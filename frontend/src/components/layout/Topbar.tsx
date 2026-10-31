@@ -1,10 +1,14 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { LogOut, Bell, Search, User as UserIcon, ShieldAlert } from 'lucide-react';
+import { LogOut, Bell, Search, User as UserIcon, ShieldAlert, Menu } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-export const Topbar: React.FC = () => {
+interface TopbarProps {
+  onToggleMobileMenu?: () => void;
+}
+
+export const Topbar: React.FC<TopbarProps> = ({ onToggleMobileMenu }) => {
   const { user, logout } = useAuth();
   const { info } = useToast();
   const navigate = useNavigate();
@@ -15,24 +19,37 @@ export const Topbar: React.FC = () => {
   };
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between z-20 flex-shrink-0">
-      {/* Search Input */}
-      <div className="flex items-center w-80 relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-        <input
-          type="text"
-          placeholder="Tìm kiếm dự án, biểu mẫu, số liệu..."
-          className="w-full bg-slate-100 text-xs rounded-lg pl-9 pr-3 py-2 border border-transparent focus:border-primary-500 focus:bg-white focus:outline-none transition"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              info('Tìm kiếm nhanh', `Đang lọc từ khóa: ${(e.target as HTMLInputElement).value}`);
-            }
-          }}
-        />
+    <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between z-20 flex-shrink-0">
+      <div className="flex items-center gap-3">
+        {/* Hamburger Menu on Mobile */}
+        {onToggleMobileMenu && (
+          <button
+            onClick={onToggleMobileMenu}
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden transition"
+            title="Mở menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+
+        {/* Search Input */}
+        <div className="flex items-center w-48 sm:w-80 relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Tìm kiếm dự án, biểu mẫu..."
+            className="w-full bg-slate-100 text-xs rounded-lg pl-9 pr-3 py-2 border border-transparent focus:border-primary-500 focus:bg-white focus:outline-none transition"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                info('Tìm kiếm nhanh', `Đang lọc từ khóa: ${(e.target as HTMLInputElement).value}`);
+              }
+            }}
+          />
+        </div>
       </div>
 
       {/* Right controls */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 sm:gap-4">
         {/* Notification Bell */}
         <button
           onClick={() => info('Thông báo hệ thống', 'Không có thông báo mới.')}
@@ -44,7 +61,7 @@ export const Topbar: React.FC = () => {
         </button>
 
         {/* User profile dropdown pill */}
-        <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
+        <div className="flex items-center gap-2 sm:gap-3 pl-2 sm:pl-3 border-l border-slate-200">
           <img
             src={user?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
             alt="Avatar"

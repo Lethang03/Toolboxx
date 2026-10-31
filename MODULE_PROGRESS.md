@@ -4,26 +4,32 @@
 
 ---
 
-## 1. MA TRẬN TIẾN ĐỘ THỐNG NHẤT 15 MODULE (UNIFIED TRACKING MATRIX)
+## 1. MA TRẬN TIẾN ĐỘ THỐNG NHẤT 22 NHÓM TÍNH NĂNG (UNIFIED TRACKING MATRIX)
 
-| Module ID & Tên Module | UI | API | Database | Logic | Test | Status | Bằng chứng nghiệm thu (Evidence / Notes) |
-|---|---|---|---|---|---|---|---|
-| **M00 — Audit & Architecture** | COMPLETED | COMPLETED | COMPLETED | COMPLETED | COMPLETED | **COMPLETED** | Hồ sơ M00, ERD, kiến trúc Phương án B, 10 file quản lý đã lập tại `F:\Toolbox` |
-| **M01 — Authentication** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Login, Register, Forgot Password, TOTP MFA, API Tokens; 01_login_page.png |
-| **M02 — User & Organization** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Quản lý tổ chức, chuyển đổi workspace, thành viên; 11_organizations_page.png |
-| **M03 — Project Management** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Dashboard, Project List, Create/Clone Modal, Tab Container; 02_dashboard.png |
-| **M04 — Form Builder Engine** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Canvas 20 câu hỏi, Skip logic modal, Schema validator, Deploy; 04_form_builder.png |
-| **M05 — Data Collection** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Public Web Survey (`/forms/:id/fill`), Skip logic runtime, GPS capture; 10_public_survey.png |
-| **M06 — OpenRosa / Offline** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI QR code đồng bộ KoboCollect, endpoint specs, sync guide; 03_project_overview.png |
-| **M07 — Submission Management**| COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI DataTable, tìm kiếm, lọc, bulk approve/reject/delete, detail drawer; 05_submissions_table.png |
-| **M08 — Permissions** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Collaborators list, modal cấp quyền (Admin, Editor, Analyst, Enumerator) |
-| **M09 — Reports & Maps** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Bản đồ GIS Leaflet điểm Gia Lai (`06_map_view.png`), biểu đồ báo cáo (`07_reports.png`) |
-| **M10 — Import / Export** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Tải về XLSX/CSV/GeoJSON, mô phỏng tiến trình Celery, lịch sử tải; 08_downloads.png |
-| **M11 — Webhook & Integrations**| COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Quản lý webhook, bảo vệ SSRF, gửi payload test, drawer xem logs |
-| **M12 — AI Processing** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI AI Studio audio player, Whisper STT transcript, dịch Anh-Việt; 09_ai_studio.png |
-| **M13 — Audit Logs** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Dòng thời gian 100% đột biến dữ liệu, modal xem JSON diff; 12_audit_logs_page.png |
-| **M14 — File Storage** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Upload ảnh hiện trường, tệp âm thanh, kiểm tra dung lượng & định dạng |
-| **M15 — Billing & Admin** | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | UI Quản trị hệ thống, giám sát PostgreSQL, Redis, Celery, CPU/RAM; 14_admin_page.png |
+| Mã Nhóm | Tên Nhóm Nghiệp vụ (KoboToolbox Equivalence) | UI | API | Database | Logic | Test (Playwright) | Status | Bằng chứng nghiệm thu (Evidence / Notes) |
+|---|---|---|---|---|---|---|---|---|
+| **CAT-01** | Authentication & Security | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Login, Register, Forgot/Reset Password, TOTP MFA, API Tokens; `cat01_login.png`, `cat01_reset_password.png` |
+| **CAT-02** | Dashboard & Global Overview | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Thống kê dự án, phân loại trạng thái, modal tạo mới, modal nhân bản (Clone); `cat02_dashboard.png` |
+| **CAT-03** | Project Management | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Bảng danh sách dự án đầy đủ, bộ lọc trạng thái, tìm kiếm, modal xóa có xác nhận; `cat03_projects_list.png` |
+| **CAT-04** | Project Details & Master Tabs | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Container 9 tabs chức năng, thẻ tóm tắt trạng thái dự án; `03_project_overview.png` |
+| **CAT-05** | Form Builder Engine | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | 20 loại câu hỏi, Kéo thả (Drag & Drop), Nhân bản (Clone), Song ngữ VI/EN, Skip/Validation logic; `cat05_edit_question_modal.png` |
+| **CAT-06** | Form Preview | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Drawer xem trước điền biểu mẫu trực tiếp trên cả Desktop và Mobile; `cat06_form_preview_drawer.png` |
+| **CAT-07** | Form Deployment & Versioning | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Modal phát hành biểu mẫu, nâng số hiệu phiên bản, ghi chú thay đổi; Toast & State updated |
+| **CAT-08** | Data Collection (Web Enketo) | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Phiếu khảo sát công khai `/forms/:id/fill`, Skip logic runtime, GPS capture thực tế, Upload ảnh; `cat08_data_collection_skip_logic.png` |
+| **CAT-09** | Submission Management | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Bảng dữ liệu phiếu, sắp xếp cột, phân trang 10 phiếu/trang, tìm kiếm, Drawer chi tiết, Modal sửa; `cat09_submission_detail_drawer.png` |
+| **CAT-10** | Data Validation | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Thao tác chọn nhiều phiếu (Bulk Actions), Duyệt hàng loạt, Từ chối hàng loạt, Xóa hàng loạt; Status badge & Audit log |
+| **CAT-11** | Maps & GIS Geolocation | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Bản đồ Leaflet GIS hiển thị điểm khảo sát thực địa Gia Lai, Popup chi tiết, Pin màu theo trạng thái; `cat11_leaflet_gis_map.png` |
+| **CAT-12** | Reporting & Analytics | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Thống kê số lượng, tỷ lệ duyệt, biểu đồ phân bổ trạng thái, tiến độ theo tuần, cơ cấu cây trồng; `cat12_reports.png` |
+| **CAT-13** | Import / Export | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Tùy chọn định dạng tệp (XLSX, CSV, GeoJSON), nhãn VI/XML, mô phỏng Celery, lịch sử tải về; `cat13_downloads_export.png` |
+| **CAT-14** | Form Library & Question Bank | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Màn hình `/library`, thư viện mẫu WASH/Agri/Health/Emergency, Modal xem trước, Tạo dự án 1-click; `cat14_form_library.png` |
+| **CAT-15** | Sharing & Permissions | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Danh sách cộng tác viên, 5 cấp bậc vai trò, Modal thêm thành viên, Xóa thành viên; `cat15_sharing_permissions.png` |
+| **CAT-16** | Organization Management | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Danh sách tổ chức, thẻ chuyển đổi workspace, thống kê dự án & thành viên, Modal tạo tổ chức; `cat16_organizations.png` |
+| **CAT-17** | Account Settings & Security | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Màn hình `/profile`, đổi mật khẩu, quét mã QR kích hoạt TOTP MFA, quản lý danh sách API Tokens; `cat17_profile_account_settings.png` |
+| **CAT-18** | REST Services / Webhook | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Quản lý webhook, bảo vệ SSRF, gửi thử payload (Test Delivery), Drawer xem nhật ký HTTP logs; `cat18_webhooks.png` |
+| **CAT-19** | AI Processing Studio | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Trình phát audio phỏng vấn, nhận diện giọng nói Whisper ASR, dịch tự động Anh-Việt, lưu vào phiếu; `cat19_ai_studio.png` |
+| **CAT-20** | Structured Audit Logs | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Dòng thời gian 100% sự kiện hệ thống, bộ lọc loại hành động, Modal xem khác biệt dữ liệu JSON diff; `cat20_audit_logs.png` |
+| **CAT-21** | Billing & Resource Usage | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Màn hình `/billing`, đồng hồ đo hạn mức tài nguyên (submissions, storage, projects), Modal nâng cấp gói; `cat21_billing_usage.png` |
+| **CAT-22** | Administration & System Ops | COMPLETED | PENDING | PENDING | COMPLETED (Mock) | COMPLETED | **FRONTEND READY** | Màn hình `/admin`, giám sát trạng thái PostgreSQL, Redis, Celery, Nginx, CPU/RAM, Dọn cache hệ thống; `cat22_administration.png` |
 
 ---
 

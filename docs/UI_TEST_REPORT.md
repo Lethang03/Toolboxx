@@ -142,3 +142,4 @@ Toàn bộ ảnh chụp màn hình độ phân giải cao được lưu tại th
 - **Frontend đã hoàn thành 100% mục tiêu của Milestone M01.**
 - Toàn bộ giao diện người dùng hoạt động mượt mà, hỗ trợ cả giao diện màn hình lớn và thiết bị di động.
 - Kiến trúc tách lớp hoàn toàn giữa UI và Data Layer thông qua Service Adapters, sẵn sàng 100% để Codex tích hợp Backend API thực tế mà không phải chỉnh sửa bất kỳ dòng mã UI nào.
+

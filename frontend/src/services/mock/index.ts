@@ -57,6 +57,14 @@ export const mockAuthService: IAuthService = {
     await delay(200);
     return code === '123456' || code.length === 6;
   },
+  async forgotPassword(email: string): Promise<boolean> {
+    await delay(200);
+    return true;
+  },
+  async resetPassword(token: string, _pass: string): Promise<boolean> {
+    await delay(200);
+    return true;
+  },
   async getApiTokens(): Promise<ApiToken[]> {
     await delay(100);
     return MockStore.getApiTokens();

@@ -7,10 +7,13 @@ import { AppLayout } from '../components/layout/AppLayout';
 import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '../pages/auth/ResetPasswordPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { ProjectsListPage } from '../pages/projects/ProjectsListPage';
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage';
 import { OrganizationsPage } from '../pages/OrganizationsPage';
+import { FormLibraryPage } from '../pages/FormLibraryPage';
+import { BillingPage } from '../pages/BillingPage';
 import { PublicSurveyPage } from '../pages/PublicSurveyPage';
 import { AuditLogsPage } from '../pages/AuditLogsPage';
 import { ProfilePage } from '../pages/ProfilePage';
@@ -36,6 +39,7 @@ export const AppRoutes: React.FC = () => {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* Public Survey Collection Form Link (for field enumerators & respondents) */}
       <Route path="/forms/:id/fill" element={<PublicSurveyPage />} />
@@ -53,7 +57,9 @@ export const AppRoutes: React.FC = () => {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="projects" element={<ProjectsListPage />} />
         <Route path="projects/:id" element={<ProjectDetailPage />} />
+        <Route path="library" element={<FormLibraryPage />} />
         <Route path="organizations" element={<OrganizationsPage />} />
+        <Route path="billing" element={<BillingPage />} />
         <Route path="audit" element={<AuditLogsPage />} />
         <Route path="audit-logs" element={<Navigate to="/audit" replace />} />
         <Route path="profile" element={<ProfilePage />} />

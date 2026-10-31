@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Project, Submission, ValidationStatus } from '../../types';
 import { submissionService } from '../../services';
 import { useToast } from '../../context/ToastContext';
 import { 
   Search, Filter, CheckCircle2, XCircle, AlertTriangle, 
   Trash2, Eye, Download, Check, RefreshCw, FileText, 
-  MapPin, Image, Headphones, Edit 
+  MapPin, Image, Headphones, Edit, ArrowUpDown, ChevronLeft, ChevronRight 
 } from 'lucide-react';
 import { Button, Badge, Drawer, Modal } from '../ui';
 
@@ -26,6 +26,12 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
   const [editAge, setEditAge] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Sorting & Pagination
+  const [sortField, setSortField] = useState<'submittedAt' | 'household_head' | 'head_age' | 'validationStatus'>('submittedAt');
+  const [sortAsc, setSortAsc] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
   const loadSubmissions = async () => {
     setIsLoading(true);
     const data = await submissionService.getSubmissions(project.id, {
@@ -38,11 +44,44 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
 
   useEffect(() => {
     loadSubmissions();
+    setCurrentPage(1);
   }, [project.id, statusFilter, search]);
+
+  // Sort and paginate
+  const sortedSubmissions = useMemo(() => {
+    return [...submissions].sort((a, b) => {
+      let valA: any = a[sortField as keyof Submission];
+      let valB: any = b[sortField as keyof Submission];
+
+      if (sortField === 'household_head') {
+        valA = a.data.household_head || '';
+        valB = b.data.household_head || '';
+      } else if (sortField === 'head_age') {
+        valA = Number(a.data.head_age) || 0;
+        valB = Number(b.data.head_age) || 0;
+      }
+
+      if (valA < valB) return sortAsc ? -1 : 1;
+      if (valA > valB) return sortAsc ? 1 : -1;
+      return 0;
+    });
+  }, [submissions, sortField, sortAsc]);
+
+  const totalPages = Math.ceil(sortedSubmissions.length / pageSize) || 1;
+  const paginatedSubmissions = sortedSubmissions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const handleSort = (field: 'submittedAt' | 'household_head' | 'head_age' | 'validationStatus') => {
+    if (sortField === field) {
+      setSortAsc(!sortAsc);
+    } else {
+      setSortField(field);
+      setSortAsc(true);
+    }
+  };
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
-      setSelectedIds(submissions.map(s => s.id));
+      setSelectedIds(paginatedSubmissions.map(s => s.id));
     } else {
       setSelectedIds([]);
     }
@@ -90,6 +129,10 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
     loadSubmissions();
   };
 
+  const handleExportQuickCsv = () => {
+    success('Đang kết xuất tệp CSV...', `submissions_${project.slug}.csv`);
+  };
+
   const getStatusBadge = (status: ValidationStatus) => {
     switch (status) {
       case 'approved': return <Badge variant="success">Đã duyệt (Approved)</Badge>;
@@ -104,8 +147,8 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
       {/* Top Filter & Toolbar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Search & Filter */}
-        <div className="flex items-center gap-3 flex-1">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex items-center gap-3 flex-1 flex-wrap">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             <input
               type="text"
@@ -119,7 +162,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary-500 font-medium"
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="submitted">Chờ duyệt (Submitted)</option>
@@ -127,6 +170,16 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
             <option value="flagged">Cần xem xét (Flagged)</option>
             <option value="rejected">Bị từ chối (Rejected)</option>
           </select>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportQuickCsv}
+            leftIcon={<Download className="w-3.5 h-3.5 text-slate-600" />}
+            className="text-xs"
+          >
+            Xuất CSV nhanh
+          </Button>
         </div>
 
         {/* Refresh & Quick Counts */}
@@ -135,7 +188,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
           <button
             onClick={loadSubmissions}
             className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition"
-            title="Làm mới"
+            title="Làm mới dữ liệu"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
@@ -184,32 +237,40 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
         </div>
       )}
 
-      {/* Submissions Table */}
+      {/* Submissions Table with Sorting */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider select-none">
                 <th className="p-3 w-10 text-center">
                   <input
                     type="checkbox"
-                    checked={selectedIds.length === submissions.length && submissions.length > 0}
+                    checked={selectedIds.length === paginatedSubmissions.length && paginatedSubmissions.length > 0}
                     onChange={handleSelectAll}
                     className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                   />
                 </th>
                 <th className="p-3">Mã phiếu (UUID)</th>
-                <th className="p-3">Chủ hộ</th>
-                <th className="p-3">Tuổi</th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('household_head')}>
+                  <span className="flex items-center gap-1">Chủ hộ <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                </th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('head_age')}>
+                  <span className="flex items-center gap-1">Tuổi <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                </th>
                 <th className="p-3">Đất canh tác</th>
                 <th className="p-3">Tọa độ GPS</th>
-                <th className="p-3">Trạng thái thẩm định</th>
-                <th className="p-3">Ngày gửi</th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('validationStatus')}>
+                  <span className="flex items-center gap-1">Trạng thái thẩm định <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                </th>
+                <th className="p-3 cursor-pointer hover:bg-slate-100 transition" onClick={() => handleSort('submittedAt')}>
+                  <span className="flex items-center gap-1">Ngày gửi <ArrowUpDown className="w-3 h-3 text-slate-400" /></span>
+                </th>
                 <th className="p-3 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {submissions.map((sub) => (
+              {paginatedSubmissions.map((sub) => (
                 <tr
                   key={sub.id}
                   className={`hover:bg-slate-50/80 transition ${
@@ -270,6 +331,40 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
             Không có phiếu khảo sát nào thỏa mãn điều kiện tìm kiếm.
           </div>
         )}
+
+        {/* Pagination Bar */}
+        {sortedSubmissions.length > 0 && (
+          <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+            <div>
+              Đang hiển thị <strong>{Math.min((currentPage - 1) * pageSize + 1, sortedSubmissions.length)}</strong> - <strong>{Math.min(currentPage * pageSize, sortedSubmissions.length)}</strong> trong số <strong>{sortedSubmissions.length}</strong> phiếu
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                className="text-xs px-2 py-1"
+                leftIcon={<ChevronLeft className="w-3.5 h-3.5" />}
+              >
+                Trước
+              </Button>
+              <span className="text-slate-800 font-bold px-2">
+                Trang {currentPage} / {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                className="text-xs px-2 py-1"
+                rightIcon={<ChevronRight className="w-3.5 h-3.5" />}
+              >
+                Sau
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Drawer Chi Tiết Phiếu (Detail Drawer) */}
@@ -298,7 +393,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
                   className="bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100 text-xs"
                   leftIcon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
                 >
-                  Duyệt (Approve)
+                  Phê duyệt
                 </Button>
                 <Button
                   size="sm"
@@ -314,63 +409,94 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
                   variant="outline"
                   onClick={() => {
                     setEditHeadName(activeSub.data.household_head || '');
-                    setEditAge(activeSub.data.head_age || 0);
+                    setEditAge(Number(activeSub.data.head_age) || 0);
                     setIsEditModalOpen(true);
                   }}
-                  leftIcon={<Edit className="w-3.5 h-3.5" />}
                   className="text-xs"
+                  leftIcon={<Edit className="w-3.5 h-3.5" />}
                 >
-                  Sửa dữ liệu
+                  Chỉnh sửa
                 </Button>
               </div>
             </div>
 
-            {/* Answers Breakdown */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-2">
-                Dữ liệu câu trả lời khảo sát
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {Object.entries(activeSub.data).map(([key, val]) => (
-                  <div key={key} className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-                    <span className="text-slate-500 font-mono text-[11px] block">{key}</span>
-                    <span className="font-semibold text-slate-900 mt-0.5 block break-words">
-                      {Array.isArray(val) ? val.join(', ') : String(val)}
-                    </span>
-                  </div>
-                ))}
+            {/* General Submission Metadata */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="text-slate-400 block text-[11px]">Điều tra viên:</span>
+                <strong className="text-slate-800">{activeSub.data.surveyor_name || 'Vô danh'}</strong>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="text-slate-400 block text-[11px]">Phiên bản biểu mẫu:</span>
+                <strong className="text-slate-800 font-mono">{activeSub.formVersion}</strong>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="text-slate-400 block text-[11px]">Thời gian gửi:</span>
+                <strong className="text-slate-800">{new Date(activeSub.submittedAt).toLocaleTimeString('vi-VN')} {new Date(activeSub.submittedAt).toLocaleDateString('vi-VN')}</strong>
               </div>
             </div>
 
-            {/* GPS & Media Attachments */}
+            {/* Answer Payload Table */}
+            <div>
+              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-primary-600" />
+                Dữ liệu Câu trả lời Thu thập Được
+              </h4>
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <tbody className="divide-y divide-slate-100">
+                    {Object.entries(activeSub.data).map(([key, val]) => (
+                      <tr key={key} className="hover:bg-slate-50">
+                        <td className="p-3 font-mono text-slate-500 font-semibold w-1/3 bg-slate-50/50">
+                          {key}
+                        </td>
+                        <td className="p-3 text-slate-800 font-medium">
+                          {Array.isArray(val) ? val.join(', ') : String(val)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* GPS Location Details */}
             {activeSub.location && (
-              <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-1 text-xs">
-                <span className="font-bold text-blue-900 flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-blue-600" /> Tọa độ GPS đã thu thập:
-                </span>
-                <p className="font-mono text-blue-800">
-                  Vĩ độ: {activeSub.location.latitude}, Kinh độ: {activeSub.location.longitude} (Độ chính xác: {activeSub.location.accuracy}m)
-                </p>
+              <div>
+                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-primary-600" />
+                  Tọa độ GPS Hiện trường (PostGIS Geometry Point)
+                </h4>
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs font-mono space-y-1">
+                  <div>Vĩ độ (Latitude): <strong>{activeSub.location.latitude.toFixed(6)}°</strong></div>
+                  <div>Kinh độ (Longitude): <strong>{activeSub.location.longitude.toFixed(6)}°</strong></div>
+                  <div>Bán kính chính xác: <strong>{activeSub.location.accuracy || 5} mét</strong></div>
+                </div>
               </div>
             )}
 
-            {/* Attachments Section */}
-            {activeSub.attachments.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Tệp đính kèm ({activeSub.attachments.length})
+            {/* Attachments preview */}
+            {activeSub.attachments && activeSub.attachments.length > 0 && (
+              <div>
+                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  <Image className="w-4 h-4 text-primary-600" />
+                  Tệp Đính kèm Đa phương tiện ({activeSub.attachments.length})
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   {activeSub.attachments.map((att) => (
-                    <div key={att.id} className="p-3 bg-white border border-slate-200 rounded-xl space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 truncate">
-                        {att.fileType === 'image' ? <Image className="w-4 h-4 text-blue-600" /> : <Headphones className="w-4 h-4 text-emerald-600" />}
-                        <span className="truncate">{att.fileName}</span>
+                    <div key={att.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-800 truncate max-w-[140px]">{att.fileName}</span>
+                        <Badge variant="neutral">{att.fileType}</Badge>
                       </div>
-                      {att.fileType === 'image' ? (
-                        <img src={att.url} alt="Ảnh đính kèm" className="w-full h-36 object-cover rounded-lg border border-slate-100" />
-                      ) : (
-                        <audio controls src={att.url} className="w-full h-8" />
+                      {att.fileType === 'image' && (
+                        <img src={att.url} alt={att.fileName} className="w-full h-32 object-cover rounded-lg border" />
+                      )}
+                      {att.fileType === 'audio' && (
+                        <div className="flex items-center gap-2 p-2 bg-white rounded border">
+                          <Headphones className="w-4 h-4 text-primary-600" />
+                          <span className="text-[11px] text-slate-600">Bản ghi âm phỏng vấn</span>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -381,38 +507,40 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
         )}
       </Drawer>
 
-      {/* Modal Chỉnh Sửa Phiếu */}
+      {/* Modal Sửa Dữ Liệu Phiếu (Edit Modal) */}
       <Modal
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
-        title="Chỉnh sửa Dữ liệu Phiếu Khảo sát"
-        description="Các thay đổi sẽ được ghi nhận vào lịch sử Audit Log"
+        title="Chỉnh sửa Thông tin Phiếu Khảo sát"
+        description="Dữ liệu chỉnh sửa sẽ được ghi vết vào nhật ký Audit Log của hệ thống"
       >
-        <div className="space-y-4">
+        <div className="space-y-4 text-xs">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Tên chủ hộ</label>
+            <label className="block font-semibold text-slate-700">Tên chủ hộ *</label>
             <input
               type="text"
               value={editHeadName}
               onChange={(e) => setEditHeadName(e.target.value)}
-              className="mt-1 w-full text-sm border border-slate-300 rounded-lg px-3 py-2"
+              className="mt-1 w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary-500"
             />
           </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Tuổi chủ hộ</label>
+            <label className="block font-semibold text-slate-700">Tuổi chủ hộ</label>
             <input
               type="number"
               value={editAge}
-              onChange={(e) => setEditAge(parseInt(e.target.value) || 0)}
-              className="mt-1 w-full text-sm border border-slate-300 rounded-lg px-3 py-2"
+              onChange={(e) => setEditAge(Number(e.target.value))}
+              className="mt-1 w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-primary-500"
             />
           </div>
+
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
               Hủy
             </Button>
             <Button variant="primary" onClick={handleSaveEdit}>
-              Lưu thay đổi
+              Lưu thay đổi vào Database
             </Button>
           </div>
         </div>

@@ -131,6 +131,7 @@ export interface Question {
   constraint?: string; // Validation expression
   constraintMessage?: Record<string, string>;
   calculation?: string; // Math expression for calculate type
+  choiceFilter?: string; // Filter expression for cascading select
   choiceListName?: string; // Linked choice list for select_one / select_multiple
   order: number;
   groupId?: string; // Parent group/repeat id
@@ -272,3 +273,4 @@ export interface SystemMetrics {
   cpuUsagePercent: number;
   memoryUsagePercent: number;
 }
+

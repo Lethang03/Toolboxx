@@ -168,3 +168,4 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
     </div>
   );
 };
+
