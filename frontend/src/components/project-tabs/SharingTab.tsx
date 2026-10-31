@@ -254,7 +254,7 @@ export const SharingTab: React.FC<SharingTabProps> = ({ project: initialProject 
       </div>
 
       <Card className="p-0 overflow-hidden">
-        <table className="w-full text-left text-xs border-collapse">
+        <table id="table-collaborators" className="w-full text-left text-xs border-collapse">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
               <th className="p-4">Người dùng</th>
@@ -319,7 +319,7 @@ export const SharingTab: React.FC<SharingTabProps> = ({ project: initialProject 
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table id="table-collaborators" className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
                 <th className="p-3">Quyền Hạn / Nghiệp Vụ</th>

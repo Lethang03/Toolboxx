@@ -408,7 +408,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
       {/* Submissions Table with Dynamic Column Visibility & Sorting */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table id="table-submissions" className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider select-none">
                 <th className="p-3 w-10 text-center">
