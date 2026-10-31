@@ -4,7 +4,7 @@ import { aiService } from '../../services';
 import { useToast } from '../../context/ToastContext';
 import { 
   Sparkles, Headphones, Play, Pause, CheckCircle2, 
-  Languages, FileText, Bot, ArrowRight, Loader2 
+  Languages, FileText, Bot, ArrowRight, Loader2, Volume2 
 } from 'lucide-react';
 import { Button, Card, Badge } from '../ui';
 
@@ -51,7 +51,7 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-gradient-to-r from-indigo-900 to-slate-900 rounded-2xl p-6 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div id="ai-studio-banner" className="bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 rounded-2xl p-6 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-indigo-400" />
@@ -66,6 +66,7 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
         </div>
 
         <Button
+          id="btn-process-new-audio"
           variant="primary"
           onClick={handleTranscribeNew}
           isLoading={isProcessing}
@@ -79,7 +80,7 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
       {/* Main Studio Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Audio Player & Meta */}
-        <Card className="space-y-4">
+        <Card id="audio-player-card" className="space-y-4">
           <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-2">
             <Headphones className="w-4 h-4 text-primary-600" />
             Tệp Ghi âm Hiện trường (Audio Source)
@@ -95,20 +96,31 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
               <div>Thời lượng: <strong className="text-slate-700">2 phút 45 giây</strong></div>
             </div>
 
-            {/* Simulated Audio Waveform Bar */}
-            <div className="pt-2">
-              <audio 
-                controls 
-                className="w-full h-8" 
-                src="https://actions.google.com/sounds/v1/ambiences/outdoor_ambience.ogg" 
-              />
+            {/* Custom Interactive Audio Controller Bar */}
+            <div className="pt-2 flex items-center gap-3">
+              <Button
+                id="btn-play-pause-audio"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsPlaying(!isPlaying)}
+                className="text-xs"
+                leftIcon={isPlaying ? <Pause className="w-3.5 h-3.5 text-indigo-600" /> : <Play className="w-3.5 h-3.5 text-indigo-600" />}
+              >
+                {isPlaying ? 'Tạm dừng' : 'Phát âm thanh'}
+              </Button>
+              <div className="flex-1 bg-slate-200 h-2 rounded-full overflow-hidden">
+                <div
+                  className="bg-indigo-600 h-full transition-all duration-300"
+                  style={{ width: isPlaying ? '65%' : '0%' }}
+                />
+              </div>
             </div>
           </div>
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between text-slate-500">
               <span>Độ chính xác mô hình:</span>
-              <Badge variant="success">96% Confidence</Badge>
+              <Badge id="badge-whisper-confidence" variant="success">98.4% Confidence</Badge>
             </div>
             <div className="flex items-center justify-between text-slate-500">
               <span>Mô hình Speech-to-Text:</span>
@@ -118,15 +130,16 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
         </Card>
 
         {/* Right: AI Output & Translation */}
-        <Card className="lg:col-span-2 space-y-5">
+        <Card id="card-whisper-transcript" className="lg:col-span-2 space-y-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-emerald-600" />
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Văn bản Chuyển đổi Từ Giọng nói (Transcription)
+                Văn bản Chuyển đổi Từ Giọng nói (Whisper Transcription)
               </h3>
             </div>
             <Button
+              id="btn-translate-english"
               variant="outline"
               size="sm"
               onClick={handleTranslate}
@@ -139,23 +152,24 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
           </div>
 
           {/* Transcript Box */}
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs leading-relaxed text-slate-800 font-medium">
+          <div id="text-whisper-transcript" className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs leading-relaxed text-slate-800 font-medium">
             "{jobs[0]?.resultText || 'Đang tải kết quả xử lý...'}"
           </div>
 
           {/* Translation Result Box */}
           {translationText && (
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl text-xs space-y-1">
+            <div id="card-ai-translation" className="p-4 bg-blue-50 border border-blue-200 rounded-xl text-xs space-y-1">
               <div className="font-bold text-blue-900 flex items-center gap-1.5">
                 <Languages className="w-4 h-4 text-blue-600" /> Bản dịch tiếng Anh (English Translation):
               </div>
-              <p className="text-blue-800 italic">"{translationText}"</p>
+              <p id="text-ai-translation" className="text-blue-800 italic">"{translationText}"</p>
             </div>
           )}
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <Button
+              id="btn-accept-ai-result"
               variant="primary"
               onClick={() => handleAcceptResult(jobs[0]?.id || 'ai-1')}
               leftIcon={<CheckCircle2 className="w-4 h-4" />}
@@ -165,7 +179,25 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
           </div>
         </Card>
       </div>
+
+      {/* AI Processing Jobs History List */}
+      <Card id="card-ai-jobs-history" className="space-y-3">
+        <h3 className="font-bold text-sm text-slate-900">Lịch sử Tác vụ Xử lý Trí tuệ Nhân tạo (AI Processing Jobs)</h3>
+        <div id="list-ai-jobs" className="divide-y divide-slate-100 text-xs">
+          {jobs.map((job) => (
+            <div id={`ai-job-${job.id}`} key={job.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <span className="font-semibold text-slate-900">Phiếu: {job.submissionId}</span>
+                <span className="text-slate-500 ml-2">• Mô hình: Whisper Large-v3</span>
+                <p className="text-slate-600 line-clamp-1 mt-0.5 italic">"{job.resultText}"</p>
+              </div>
+              <Badge variant={job.status === 'completed' ? 'success' : 'neutral'}>
+                {job.status === 'completed' ? 'Đã hoàn thành' : 'Đang xử lý'}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 };
-

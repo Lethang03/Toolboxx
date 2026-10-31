@@ -4,7 +4,7 @@ import { webhookService } from '../../services';
 import { useToast } from '../../context/ToastContext';
 import { 
   Webhook, Plus, Play, ShieldAlert, CheckCircle2, 
-  XCircle, Clock, Trash2, Key, History 
+  XCircle, Clock, Trash2, Key, History, AlertTriangle, Code 
 } from 'lucide-react';
 import { Button, Card, Badge, Modal, Drawer } from '../ui';
 
@@ -18,6 +18,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isLogDrawerOpen, setIsLogDrawerOpen] = useState(false);
+  const [selectedDeliveryPayload, setSelectedDeliveryPayload] = useState<WebhookDelivery | null>(null);
   const [isTesting, setIsTesting] = useState(false);
 
   // New webhook state
@@ -41,8 +42,8 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
     if (!whName || !whUrl) return;
 
     // SSRF simple check simulation
-    if (whUrl.includes('127.0.0.1') || whUrl.includes('localhost') || whUrl.includes('192.168.')) {
-      error('Bảo vệ SSRF kích hoạt', 'Không được phép trỏ Webhook tới địa chỉ IP nội bộ máy chủ');
+    if (whUrl.includes('127.0.0.1') || whUrl.includes('localhost') || whUrl.includes('192.168.') || whUrl.includes('10.0.')) {
+      error('Bảo vệ SSRF kích hoạt', 'Không được phép trỏ Webhook tới địa chỉ IP mạng nội bộ máy chủ');
       return;
     }
 
@@ -79,6 +80,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
 
         <div className="flex items-center gap-2">
           <Button
+            id="btn-open-webhook-logs"
             variant="outline"
             size="sm"
             onClick={() => setIsLogDrawerOpen(true)}
@@ -87,6 +89,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
             Nhật ký Gửi ({deliveries.length})
           </Button>
           <Button
+            id="btn-open-create-webhook"
             variant="primary"
             size="sm"
             onClick={() => setIsAddModalOpen(true)}
@@ -98,7 +101,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
       </div>
 
       {/* SSRF Protection Notice */}
-      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-center gap-2">
+      <div id="banner-ssrf-guard" className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-center gap-2">
         <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
         <span>
           <strong>Lớp chắn SSRFGuard hoạt động:</strong> Mọi yêu cầu Webhook đều được kiểm tra DNS và IP đích, chặn đứng các dải IP nội bộ và loopback.
@@ -106,9 +109,9 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
       </div>
 
       {/* Webhooks Cards */}
-      <div className="space-y-3">
+      <div id="webhooks-list" className="space-y-3">
         {webhooks.map((wh) => (
-          <Card key={wh.id} className="space-y-3">
+          <Card id={`webhook-card-${wh.id}`} key={wh.id} className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-primary-50 rounded-lg text-primary-600">
@@ -122,6 +125,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
 
               <div className="flex items-center gap-2">
                 <Button
+                  id={`btn-test-webhook-${wh.id}`}
                   variant="outline"
                   size="sm"
                   onClick={() => handleTestWebhook(wh.id)}
@@ -138,7 +142,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
-              <div className="flex items-center gap-1.5 font-mono">
+              <div id={`webhook-secret-${wh.id}`} className="flex items-center gap-1.5 font-mono">
                 <Key className="w-3.5 h-3.5 text-slate-400" />
                 <span>Mã ký số: {wh.secretToken.substring(0, 16)}...</span>
               </div>
@@ -170,6 +174,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
           <div>
             <label className="block font-semibold text-slate-700">Tên kết nối *</label>
             <input
+              id="input-webhook-name"
               type="text"
               required
               value={whName}
@@ -182,6 +187,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
           <div>
             <label className="block font-semibold text-slate-700">URL Endpoint nhận dữ liệu *</label>
             <input
+              id="input-webhook-url"
               type="url"
               required
               value={whUrl}
@@ -196,6 +202,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
             <div className="mt-2 space-y-1.5">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
+                  id="chk-event-submission-created"
                   type="checkbox"
                   checked={selectedEvents.includes('submission.created')}
                   onChange={(e) => {
@@ -207,6 +214,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
+                  id="chk-event-submission-validated"
                   type="checkbox"
                   checked={selectedEvents.includes('submission.validated')}
                   onChange={(e) => {
@@ -223,7 +231,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
             <Button variant="outline" onClick={() => setIsAddModalOpen(false)}>
               Hủy
             </Button>
-            <Button type="submit" variant="primary">
+            <Button id="btn-submit-create-webhook" type="submit" variant="primary">
               Lưu cấu hình
             </Button>
           </div>
@@ -232,6 +240,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
 
       {/* Drawer Xem Lịch Sử Gửi */}
       <Drawer
+        id="drawer-webhook-logs"
         isOpen={isLogDrawerOpen}
         onClose={() => setIsLogDrawerOpen(false)}
         title="Lịch Sử Gửi Gói Tin Webhook (Delivery Logs)"
@@ -239,7 +248,7 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
       >
         <div className="space-y-3 text-xs">
           {deliveries.map((del) => (
-            <div key={del.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+            <div id={`webhook-delivery-${del.id}`} key={del.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-mono font-semibold text-slate-800">{del.eventType}</span>
                 <Badge variant={del.status === 'success' ? 'success' : 'danger'}>
@@ -258,4 +267,3 @@ export const WebhooksTab: React.FC<WebhooksTabProps> = ({ project }) => {
     </div>
   );
 };
-

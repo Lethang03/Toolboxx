@@ -42,15 +42,16 @@ export const AdminPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Quản trị Hệ thống & Giám sát Hạ tầng (Administration)</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Quản trị Hệ thống & Giám sát Hạ tầng (Administration)</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Trạng thái máy chủ, cơ sở dữ liệu PostGIS, Redis Broker và các Celery background workers
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
+            id="btn-refresh-metrics"
             variant="outline"
             size="sm"
             onClick={loadMetrics}
@@ -61,6 +62,7 @@ export const AdminPage: React.FC = () => {
             Làm mới chỉ số
           </Button>
           <Button
+            id="btn-run-health-check"
             variant="primary"
             size="sm"
             onClick={handleRunHealthCheck}
@@ -74,7 +76,7 @@ export const AdminPage: React.FC = () => {
 
       {/* Services Status Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="flex items-center gap-4">
+        <Card id="metric-service-django" className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
             <Server className="w-6 h-6" />
           </div>
@@ -87,7 +89,7 @@ export const AdminPage: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
+        <Card id="metric-service-db" className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
             <Database className="w-6 h-6" />
           </div>
@@ -100,7 +102,7 @@ export const AdminPage: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
+        <Card id="metric-service-redis" className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0">
             <Zap className="w-6 h-6" />
           </div>
@@ -113,7 +115,7 @@ export const AdminPage: React.FC = () => {
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
+        <Card id="metric-service-celery" className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
             <Cpu className="w-6 h-6" />
           </div>
@@ -129,7 +131,7 @@ export const AdminPage: React.FC = () => {
 
       {/* Resource Meters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <Card className="space-y-3">
+        <Card id="gauge-cpu-load" className="space-y-3">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-700 flex items-center gap-1.5">
               <Cpu className="w-4 h-4 text-primary-600" /> Tải CPU (CPU Load)
@@ -145,7 +147,7 @@ export const AdminPage: React.FC = () => {
           <span className="text-[11px] text-slate-400 block">4 Cores vCPU @ 3.2 GHz</span>
         </Card>
 
-        <Card className="space-y-3">
+        <Card id="gauge-memory-load" className="space-y-3">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-700 flex items-center gap-1.5">
               <Activity className="w-4 h-4 text-emerald-600" /> Bộ nhớ RAM (Memory)
@@ -161,7 +163,7 @@ export const AdminPage: React.FC = () => {
           <span className="text-[11px] text-slate-400 block">5.4 GB / 16 GB Đang sử dụng</span>
         </Card>
 
-        <Card className="space-y-3">
+        <Card id="gauge-storage-load" className="space-y-3">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-700 flex items-center gap-1.5">
               <HardDrive className="w-4 h-4 text-indigo-600" /> Lưu trữ Media & Data
@@ -179,13 +181,14 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {/* Maintenance Controls */}
-      <Card className="space-y-4">
+      <Card id="card-admin-maintenance" className="space-y-4">
         <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
           Thao tác Bảo trì & Tối ưu hóa (Maintenance Operations)
         </h3>
 
         <div className="flex flex-wrap items-center gap-3">
           <Button
+            id="btn-clear-cache"
             variant="outline"
             size="sm"
             onClick={handleClearCache}
@@ -194,6 +197,7 @@ export const AdminPage: React.FC = () => {
             Xóa Cache Redis
           </Button>
           <Button
+            id="btn-run-db-vacuum"
             variant="outline"
             size="sm"
             onClick={() => success('Database Vacuum hoàn thành', 'Đã tối ưu hóa chỉ mục PostGIS GIST')}
@@ -202,6 +206,7 @@ export const AdminPage: React.FC = () => {
             Chạy PostgreSQL Vacuum & Reindex
           </Button>
           <Button
+            id="btn-test-openrosa-ping"
             variant="outline"
             size="sm"
             onClick={() => info('OpenRosa Sync Ping', 'Toàn bộ 4 biểu mẫu đều sẵn sàng đồng bộ XML')}

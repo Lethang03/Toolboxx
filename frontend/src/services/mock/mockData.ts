@@ -1061,6 +1061,46 @@ export const initialAuditLogs: AuditLog[] = [
     resourceId: 'sess-88',
     ipAddress: '113.161.72.18',
     timestamp: '2026-10-31T08:15:00Z'
+  },
+  {
+    id: 'aud-4',
+    userId: 'u-1',
+    userName: 'Lê Đức Thắng (Admin)',
+    action: 'EXPORT_DATA',
+    resourceType: 'Project',
+    resourceId: 'proj-1',
+    ipAddress: '14.241.120.45',
+    timestamp: '2026-10-31T09:30:00Z',
+    changesDiff: {
+      format: { before: null, after: 'xlsx' },
+      recordCount: { before: 0, after: 48 }
+    }
+  },
+  {
+    id: 'aud-5',
+    userId: 'u-1',
+    userName: 'Lê Đức Thắng (Admin)',
+    action: 'UPDATE_PERMISSION',
+    resourceType: 'ProjectPermission',
+    resourceId: 'perm-u2',
+    ipAddress: '14.241.120.45',
+    timestamp: '2026-10-31T10:15:00Z',
+    changesDiff: {
+      permission: { before: 'view_submissions', after: 'validate_submissions' }
+    }
+  },
+  {
+    id: 'aud-6',
+    userId: 'u-2',
+    userName: 'Nguyễn Văn An (Điều tra viên)',
+    action: 'EDIT_SUBMISSION',
+    resourceType: 'Submission',
+    resourceId: 'sub-2',
+    ipAddress: '113.161.72.18',
+    timestamp: '2026-10-31T11:45:00Z',
+    changesDiff: {
+      crop_type: { before: 'lua_nuoc', after: 'ca_phe_robusta' }
+    }
   }
 ];
 
@@ -1454,7 +1494,18 @@ export const MockStore = {
   getAiJobs: () => getStoredOr('ai_jobs', initialAiJobs),
   saveAiJobs: (jobs: AiProcessingJob[]) => saveStored('ai_jobs', jobs),
 
-  getAuditLogs: () => getStoredOr('audit_logs', initialAuditLogs),
+  getAuditLogs: () => {
+    let all = getStoredOr('audit_logs', initialAuditLogs);
+    if (all.length < initialAuditLogs.length) {
+      const existingIds = new Set(all.map((l: AuditLog) => l.id));
+      const missing = initialAuditLogs.filter(l => !existingIds.has(l.id));
+      if (missing.length > 0) {
+        all = [...all, ...missing];
+        saveStored('audit_logs', all);
+      }
+    }
+    return all;
+  },
   saveAuditLogs: (logs: AuditLog[]) => saveStored('audit_logs', logs),
 
   getSystemMetrics: () => getStoredOr('system_metrics', initialSystemMetrics),

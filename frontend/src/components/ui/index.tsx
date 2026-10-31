@@ -158,6 +158,7 @@ export const Modal: React.FC<ModalProps> = ({
 // ------------------------------------------------------------------------------
 
 interface DrawerProps {
+  id?: string;
   isOpen: boolean;
   onClose: () => void;
   title: string;
@@ -166,6 +167,7 @@ interface DrawerProps {
 }
 
 export const Drawer: React.FC<DrawerProps> = ({
+  id,
   isOpen,
   onClose,
   title,
@@ -191,7 +193,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   }[width];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true">
+    <div id={id} className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true">
       <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity" onClick={onClose} />
       <div className="fixed inset-y-0 right-0 flex pl-10 max-w-full">
         <div className={`w-screen ${w} bg-white shadow-2xl border-l border-slate-200 flex flex-col`}>
