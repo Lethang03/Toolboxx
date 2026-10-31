@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   CreditCard, Zap, CheckCircle2, AlertCircle, HardDrive, 
   Send, Users, FolderKanban, Download, ShieldCheck, ArrowRight,
-  TrendingUp, Sparkles, Check
+  TrendingUp, Sparkles, Check, Bell
 } from 'lucide-react';
 import { Button, Badge, Card, Modal } from '../components/ui';
 import { useToast } from '../context/ToastContext';
@@ -16,6 +16,7 @@ export const BillingPage: React.FC = () => {
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [selectedPlanForUpgrade, setSelectedPlanForUpgrade] = useState<'pro' | 'enterprise'>('enterprise');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [quotaAlertThreshold, setQuotaAlertThreshold] = useState('80');
 
   // Quota usage statistics
   const quota = {
@@ -45,6 +46,10 @@ export const BillingPage: React.FC = () => {
     success('Đang tạo hóa đơn điện tử...', `Đã tải xuống ${invId}.pdf`);
   };
 
+  const handleSaveAlertThreshold = () => {
+    success('Đã lưu cấu hình cảnh báo', `Hệ thống sẽ gửi email khi hạn ngạch đạt ${quotaAlertThreshold}%`);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -55,7 +60,7 @@ export const BillingPage: React.FC = () => {
               <CreditCard className="w-5 h-5" />
             </div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Quản lý Gói cước & Định mức Sử dụng (Billing & Usage)
+              Quản lý Gói cước & Định mức Sử dụng (Billing & Quota Management)
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1 max-w-2xl">
@@ -64,10 +69,14 @@ export const BillingPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <Badge variant={currentTier === 'enterprise' ? 'success' : currentTier === 'pro' ? 'primary' : 'neutral'}>
+          <Badge
+            id="current-plan-badge"
+            variant={currentTier === 'enterprise' ? 'success' : currentTier === 'pro' ? 'primary' : 'neutral'}
+          >
             {currentTier === 'enterprise' ? 'Enterprise Dedicated' : currentTier === 'pro' ? 'Non-Profit Pro Plan' : 'Community Free'}
           </Badge>
           <Button
+            id="btn-open-upgrade-modal"
             variant="primary"
             size="sm"
             onClick={() => setIsUpgradeModalOpen(true)}
@@ -82,7 +91,7 @@ export const BillingPage: React.FC = () => {
       {/* Quota Usage Meters */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Submissions Meter */}
-        <Card className="space-y-3">
+        <Card id="quota-meter-submissions" className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
               <Send className="w-3.5 h-3.5 text-primary-600" /> Lượt gửi phiếu/tháng
@@ -104,7 +113,7 @@ export const BillingPage: React.FC = () => {
         </Card>
 
         {/* Media Storage Meter */}
-        <Card className="space-y-3">
+        <Card id="quota-meter-storage" className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
               <HardDrive className="w-3.5 h-3.5 text-emerald-600" /> Dung lượng tệp ảnh/audio
@@ -126,7 +135,7 @@ export const BillingPage: React.FC = () => {
         </Card>
 
         {/* Active Projects Meter */}
-        <Card className="space-y-3">
+        <Card id="quota-meter-projects" className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
               <FolderKanban className="w-3.5 h-3.5 text-amber-600" /> Dự án đang hoạt động
@@ -148,7 +157,7 @@ export const BillingPage: React.FC = () => {
         </Card>
 
         {/* Collaborators Meter */}
-        <Card className="space-y-3">
+        <Card id="quota-meter-members" className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-indigo-600" /> Thành viên cộng tác
@@ -170,22 +179,60 @@ export const BillingPage: React.FC = () => {
         </Card>
       </div>
 
+      {/* Quota Threshold Alert Setting Card */}
+      <Card id="card-quota-alert-setting" className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-amber-100 text-amber-700 rounded-xl">
+            <Bell className="w-5 h-5" />
+          </div>
+          <div>
+            <h4 className="font-bold text-xs text-slate-900">Cảnh báo Ngưỡng Giới hạn Tài nguyên (Quota Alert Threshold)</h4>
+            <p className="text-[11px] text-slate-500">Gửi thông báo email tự động cho quản trị viên khi tài nguyên chạm ngưỡng</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            id="select-quota-alert-threshold"
+            value={quotaAlertThreshold}
+            onChange={(e) => setQuotaAlertThreshold(e.target.value)}
+            className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-medium text-slate-700"
+          >
+            <option value="75">75% Hạn mức</option>
+            <option value="80">80% Hạn mức (Khuyến nghị)</option>
+            <option value="90">90% Hạn mức</option>
+            <option value="95">95% Hạn mức cảnh báo khẩn</option>
+          </select>
+          <Button
+            id="btn-save-quota-alert"
+            size="sm"
+            variant="outline"
+            onClick={handleSaveAlertThreshold}
+            className="text-xs"
+          >
+            Lưu thiết lập
+          </Button>
+        </div>
+      </Card>
+
       {/* Plan Comparison Grid */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">Các Gói Dịch vụ Munashi Toolbox</h2>
-          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg text-xs">
+          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg text-xs self-start sm:self-auto">
             <button
+              id="btn-billing-monthly"
               onClick={() => setBillingCycle('monthly')}
-              className={`px-2.5 py-1 rounded font-semibold transition ${
+              className={`px-3 py-1 rounded-md font-semibold transition ${
                 billingCycle === 'monthly' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
               }`}
             >
               Thanh toán tháng
             </button>
             <button
+              id="btn-billing-yearly"
               onClick={() => setBillingCycle('yearly')}
-              className={`px-2.5 py-1 rounded font-semibold transition ${
+              className={`px-3 py-1 rounded-md font-semibold transition ${
                 billingCycle === 'yearly' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
               }`}
             >
@@ -196,7 +243,12 @@ export const BillingPage: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Community Free */}
-          <div className={`bg-white rounded-2xl border p-5 space-y-4 ${currentTier === 'free' ? 'ring-2 ring-primary-500 border-primary-500' : 'border-slate-200'}`}>
+          <div
+            id="plan-card-free"
+            className={`bg-white rounded-2xl border p-5 space-y-4 ${
+              currentTier === 'free' ? 'ring-2 ring-primary-500 border-primary-500' : 'border-slate-200'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base text-slate-900">Cộng đồng (Community)</h3>
               {currentTier === 'free' && <Badge variant="neutral">Đang dùng</Badge>}
@@ -214,7 +266,12 @@ export const BillingPage: React.FC = () => {
           </div>
 
           {/* Non-Profit Pro */}
-          <div className={`bg-white rounded-2xl border p-5 space-y-4 relative ${currentTier === 'pro' ? 'ring-2 ring-primary-500 border-primary-500 shadow-md' : 'border-slate-200'}`}>
+          <div
+            id="plan-card-pro"
+            className={`bg-white rounded-2xl border p-5 space-y-4 relative ${
+              currentTier === 'pro' ? 'ring-2 ring-primary-500 border-primary-500 shadow-md' : 'border-slate-200'
+            }`}
+          >
             <div className="absolute -top-3 right-5 bg-primary-600 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shadow-sm">
               Phổ biến nhất
             </div>
@@ -236,7 +293,12 @@ export const BillingPage: React.FC = () => {
           </div>
 
           {/* Enterprise Dedicated */}
-          <div className={`bg-white rounded-2xl border p-5 space-y-4 ${currentTier === 'enterprise' ? 'ring-2 ring-primary-500 border-primary-500' : 'border-slate-200'}`}>
+          <div
+            id="plan-card-enterprise"
+            className={`bg-white rounded-2xl border p-5 space-y-4 ${
+              currentTier === 'enterprise' ? 'ring-2 ring-primary-500 border-primary-500' : 'border-slate-200'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base text-slate-900">Doanh nghiệp (Enterprise)</h3>
               {currentTier === 'enterprise' && <Badge variant="success">Đang dùng</Badge>}
@@ -259,7 +321,7 @@ export const BillingPage: React.FC = () => {
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs space-y-3 p-5">
         <h3 className="font-bold text-sm text-slate-900">Lịch sử Thanh toán & Hóa đơn VAT (Billing Invoices)</h3>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table id="table-invoices" className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
                 <th className="p-3">Mã hóa đơn</th>
@@ -272,7 +334,7 @@ export const BillingPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {invoices.map((inv) => (
-                <tr key={inv.id} className="hover:bg-slate-50 transition">
+                <tr id={`invoice-row-${inv.id}`} key={inv.id} className="hover:bg-slate-50 transition">
                   <td className="p-3 font-mono font-bold text-slate-800">{inv.id}</td>
                   <td className="p-3 text-slate-600">{inv.date}</td>
                   <td className="p-3 text-slate-700">{inv.description}</td>
@@ -282,6 +344,7 @@ export const BillingPage: React.FC = () => {
                   </td>
                   <td className="p-3 text-right">
                     <button
+                      id={`btn-download-invoice-${inv.id}`}
                       onClick={() => handleDownloadInvoice(inv.id)}
                       className="p-1.5 text-primary-600 hover:bg-primary-50 rounded-lg transition"
                       title="Tải hóa đơn PDF"
@@ -306,6 +369,7 @@ export const BillingPage: React.FC = () => {
         <div className="space-y-4">
           <div className="space-y-2">
             <label
+              id="plan-option-pro"
               onClick={() => setSelectedPlanForUpgrade('pro')}
               className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition ${
                 selectedPlanForUpgrade === 'pro'
@@ -321,6 +385,7 @@ export const BillingPage: React.FC = () => {
             </label>
 
             <label
+              id="plan-option-enterprise"
               onClick={() => setSelectedPlanForUpgrade('enterprise')}
               className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition ${
                 selectedPlanForUpgrade === 'enterprise'
@@ -343,10 +408,15 @@ export const BillingPage: React.FC = () => {
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button variant="outline" onClick={() => setIsUpgradeModalOpen(false)}>
+            <Button id="btn-cancel-upgrade" variant="outline" onClick={() => setIsUpgradeModalOpen(false)}>
               Hủy
             </Button>
-            <Button variant="primary" onClick={handleConfirmUpgrade} leftIcon={<CheckCircle2 className="w-4 h-4" />}>
+            <Button
+              id="btn-confirm-upgrade"
+              variant="primary"
+              onClick={handleConfirmUpgrade}
+              leftIcon={<CheckCircle2 className="w-4 h-4" />}
+            >
               Xác nhận kích hoạt gói mới
             </Button>
           </div>
@@ -355,4 +425,3 @@ export const BillingPage: React.FC = () => {
     </div>
   );
 };
-
