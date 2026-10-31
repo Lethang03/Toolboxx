@@ -12,7 +12,8 @@ import {
   ValidationStatus, WebhookConfig, WebhookDelivery, AiProcessingJob, 
   AuditLog, SystemMetrics, ApiToken, ProjectCollaborator,
   LibraryQuestionBlock, LibraryTemplate, LibraryCollection,
-  DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult
+  DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult,
+  OwnershipTransferRecord
 } from '../../types';
 
 // ==============================================================================
@@ -122,7 +123,7 @@ export const mockOrgService: IOrgService = {
 export const mockProjectService: IProjectService = {
   async getProjects(orgId?: string, search?: string, status?: string): Promise<Project[]> {
     await delay(150);
-    let list = MockStore.getProjects();
+    let list = MockStore.getProjects().filter(p => !p.isDeleted);
     if (orgId) list = list.filter(p => p.organizationId === orgId);
     if (status && status !== 'all') list = list.filter(p => p.status === status);
     if (search) {
@@ -182,21 +183,36 @@ export const mockProjectService: IProjectService = {
   async archiveProject(id: string): Promise<Project> {
     return this.updateProject(id, { status: 'archived' });
   },
+  async restoreProject(id: string): Promise<Project> {
+    return this.updateProject(id, { status: 'deployed' });
+  },
   async deleteProject(id: string): Promise<void> {
     await delay(200);
     const projects = MockStore.getProjects().filter(p => p.id !== id);
     MockStore.saveProjects(projects);
   },
+  async softDeleteProject(id: string): Promise<void> {
+    await delay(150);
+    await this.updateProject(id, { isDeleted: true, deletedAt: new Date().toISOString() });
+  },
+  async restoreFromTrash(id: string): Promise<void> {
+    await delay(150);
+    await this.updateProject(id, { isDeleted: false, deletedAt: undefined });
+  },
+  async permanentDeleteProject(id: string): Promise<void> {
+    await delay(200);
+    const projects = MockStore.getProjects().filter(p => p.id !== id);
+    MockStore.saveProjects(projects);
+  },
+  async getTrashProjects(): Promise<Project[]> {
+    await delay(100);
+    return MockStore.getProjects().filter(p => p.isDeleted === true);
+  },
   async getCollaborators(projectId: string): Promise<ProjectCollaborator[]> {
     await delay(100);
-    const users = MockStore.getUsers();
-    return [
-      { id: 'col-1', projectId, userId: users[0].id, user: users[0], permissionLevel: 'manager', grantedAt: '2026-06-10T08:00:00Z' },
-      { id: 'col-2', projectId, userId: users[1].id, user: users[1], permissionLevel: 'collector', grantedAt: '2026-06-15T09:00:00Z' },
-      { id: 'col-3', projectId, userId: users[2].id, user: users[2], permissionLevel: 'analyst', grantedAt: '2026-07-01T10:00:00Z' },
-    ];
+    return MockStore.getCollaborators(projectId);
   },
-  async addCollaborator(projectId: string, email: string, role: any): Promise<ProjectCollaborator> {
+  async addCollaborator(projectId: string, email: string, role: any, rowLevel?: boolean): Promise<ProjectCollaborator> {
     await delay(200);
     const users = MockStore.getUsers();
     let user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
@@ -215,18 +231,64 @@ export const mockProjectService: IProjectService = {
       users.push(user);
       MockStore.saveUsers(users);
     }
-    await mockAuditService.logAction('UPDATE_PERMISSION', 'Project', projectId, { email, role });
-    return {
+    const currentList = MockStore.getCollaborators(projectId);
+    const newCol: ProjectCollaborator = {
       id: 'col-' + Date.now(),
       projectId,
       userId: user.id,
       user,
       permissionLevel: role,
+      rowLevelRestriction: !!rowLevel,
       grantedAt: new Date().toISOString()
     };
+    currentList.unshift(newCol);
+    MockStore.saveCollaborators(projectId, currentList);
+    await mockAuditService.logAction('UPDATE_PERMISSION', 'Project', projectId, { email, role, rowLevel });
+    return newCol;
   },
-  async removeCollaborator(_projectId: string, _collaboratorId: string): Promise<void> {
+  async updateCollaborator(projectId: string, collaboratorId: string, updates: Partial<ProjectCollaborator>): Promise<ProjectCollaborator> {
     await delay(150);
+    const list = MockStore.getCollaborators(projectId);
+    const idx = list.findIndex(c => c.id === collaboratorId);
+    if (idx === -1) throw new Error('Collaborator not found');
+    list[idx] = { ...list[idx], ...updates };
+    MockStore.saveCollaborators(projectId, list);
+    return list[idx];
+  },
+  async removeCollaborator(projectId: string, collaboratorId: string): Promise<void> {
+    await delay(150);
+    const list = MockStore.getCollaborators(projectId).filter(c => c.id !== collaboratorId);
+    MockStore.saveCollaborators(projectId, list);
+  },
+  async transferOwnership(projectId: string, newOwnerId: string, reason?: string): Promise<OwnershipTransferRecord> {
+    await delay(300);
+    const proj = await this.getProjectById(projectId);
+    if (!proj) throw new Error('Project not found');
+    const users = MockStore.getUsers();
+    const prevOwner = users.find(u => u.id === proj.createdById) || users[0];
+    const newOwner = users.find(u => u.id === newOwnerId) || users[1];
+
+    await this.updateProject(projectId, { createdById: newOwnerId });
+
+    const history = MockStore.getOwnershipHistory(projectId);
+    const record: OwnershipTransferRecord = {
+      id: 'ot-' + Date.now(),
+      projectId,
+      previousOwnerId: prevOwner.id,
+      previousOwnerName: prevOwner.fullName,
+      newOwnerId: newOwner.id,
+      newOwnerName: newOwner.fullName,
+      transferredAt: new Date().toISOString(),
+      reason: reason || 'Chuyển giao quyền sở hữu dự án'
+    };
+    history.unshift(record);
+    MockStore.saveOwnershipHistory(projectId, history);
+    await mockAuditService.logAction('TRANSFER_OWNERSHIP', 'Project', projectId, { previousOwnerId: prevOwner.id, newOwnerId });
+    return record;
+  },
+  async getOwnershipHistory(projectId: string): Promise<OwnershipTransferRecord[]> {
+    await delay(100);
+    return MockStore.getOwnershipHistory(projectId);
   }
 };
 

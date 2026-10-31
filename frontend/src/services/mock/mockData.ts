@@ -1,7 +1,8 @@
 import { 
   User, Organization, Project, FormSchema, Submission, 
   WebhookConfig, WebhookDelivery, AiProcessingJob, AuditLog, SystemMetrics, ApiToken,
-  LibraryQuestionBlock, LibraryTemplate, LibraryCollection, DynamicDataAttachment, StaticMediaAttachment
+  LibraryQuestionBlock, LibraryTemplate, LibraryCollection, DynamicDataAttachment, StaticMediaAttachment,
+  ProjectCollaborator, OwnershipTransferRecord
 } from '../../types';
 
 // ==============================================================================
@@ -1478,4 +1479,47 @@ export const MockStore = {
     return projectId ? all.filter(m => m.projectId === projectId) : all;
   },
   saveStaticMedia: (media: StaticMediaAttachment[]) => saveStored('static_media', media),
+
+  // Collaborators & Permissions (Module F)
+  getCollaborators: (projectId: string): ProjectCollaborator[] => {
+    const all = getStoredOr<Record<string, ProjectCollaborator[]>>('project_collaborators', {
+      'proj-1': [
+        { id: 'col-1', projectId: 'proj-1', userId: initialUsers[0].id, user: initialUsers[0], permissionLevel: 'manager', grantedAt: '2026-06-10T08:00:00Z' },
+        { id: 'col-2', projectId: 'proj-1', userId: initialUsers[1].id, user: initialUsers[1], permissionLevel: 'collector', rowLevelRestriction: true, grantedAt: '2026-06-15T09:00:00Z' },
+        { id: 'col-3', projectId: 'proj-1', userId: initialUsers[2].id, user: initialUsers[2], permissionLevel: 'analyst', grantedAt: '2026-07-01T10:00:00Z' },
+      ]
+    });
+    return all[projectId] || [
+      { id: 'col-default', projectId, userId: initialUsers[0].id, user: initialUsers[0], permissionLevel: 'manager', grantedAt: new Date().toISOString() }
+    ];
+  },
+  saveCollaborators: (projectId: string, list: ProjectCollaborator[]) => {
+    const all = getStoredOr<Record<string, ProjectCollaborator[]>>('project_collaborators', {});
+    all[projectId] = list;
+    saveStored('project_collaborators', all);
+  },
+
+  // Ownership History (Module G)
+  getOwnershipHistory: (projectId: string): OwnershipTransferRecord[] => {
+    const all = getStoredOr<Record<string, OwnershipTransferRecord[]>>('ownership_history', {
+      'proj-1': [
+        {
+          id: 'ot-1',
+          projectId: 'proj-1',
+          previousOwnerId: 'u-root',
+          previousOwnerName: 'Ban Quản trị Munashi',
+          newOwnerId: 'u-1',
+          newOwnerName: 'Lê Đức Thắng (Admin)',
+          transferredAt: '2026-06-01T08:00:00Z',
+          reason: 'Khởi tạo và bàn giao quyền quản lý dự án thực địa Gia Lai'
+        }
+      ]
+    });
+    return all[projectId] || [];
+  },
+  saveOwnershipHistory: (projectId: string, list: OwnershipTransferRecord[]) => {
+    const all = getStoredOr<Record<string, OwnershipTransferRecord[]>>('ownership_history', {});
+    all[projectId] = list;
+    saveStored('ownership_history', all);
+  },
 };

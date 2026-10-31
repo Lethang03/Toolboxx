@@ -62,6 +62,11 @@ export interface Project {
   formVersion: string;
   lastSubmissionAt?: string;
   isPublic: boolean;
+  allowAnonymous?: boolean;
+  requirePassword?: boolean;
+  accessPassword?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -72,7 +77,20 @@ export interface ProjectCollaborator {
   userId: string;
   user: User;
   permissionLevel: 'manager' | 'form_designer' | 'analyst' | 'collector' | 'viewer';
+  rowLevelRestriction?: boolean; // Can only view own submissions
+  customPermissions?: string[];
   grantedAt: string;
+}
+
+export interface OwnershipTransferRecord {
+  id: string;
+  projectId: string;
+  previousOwnerId: string;
+  previousOwnerName: string;
+  newOwnerId: string;
+  newOwnerName: string;
+  transferredAt: string;
+  reason?: string;
 }
 
 // ------------------------------------------------------------------------------

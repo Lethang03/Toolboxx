@@ -4,7 +4,7 @@ import {
   AuditLog, SystemMetrics, ApiToken, ProjectCollaborator,
   LibraryQuestionBlock, LibraryTemplate, LibraryCollection,
   DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult,
-  MapProvider, MapLayer, MapBounds, GisMetrics
+  MapProvider, MapLayer, MapBounds, GisMetrics, OwnershipTransferRecord
 } from '../types';
 
 // ==============================================================================
@@ -37,10 +37,18 @@ export interface IProjectService {
   updateProject(id: string, updates: Partial<Project>): Promise<Project>;
   cloneProject(id: string, newTitle: string): Promise<Project>;
   archiveProject(id: string): Promise<Project>;
+  restoreProject(id: string): Promise<Project>;
   deleteProject(id: string): Promise<void>;
+  softDeleteProject(id: string): Promise<void>;
+  restoreFromTrash(id: string): Promise<void>;
+  permanentDeleteProject(id: string): Promise<void>;
+  getTrashProjects(): Promise<Project[]>;
   getCollaborators(projectId: string): Promise<ProjectCollaborator[]>;
-  addCollaborator(projectId: string, email: string, role: any): Promise<ProjectCollaborator>;
+  addCollaborator(projectId: string, email: string, role: any, rowLevel?: boolean): Promise<ProjectCollaborator>;
+  updateCollaborator(projectId: string, collaboratorId: string, updates: Partial<ProjectCollaborator>): Promise<ProjectCollaborator>;
   removeCollaborator(projectId: string, collaboratorId: string): Promise<void>;
+  transferOwnership(projectId: string, newOwnerId: string, reason?: string): Promise<OwnershipTransferRecord>;
+  getOwnershipHistory(projectId: string): Promise<OwnershipTransferRecord[]>;
 }
 
 export interface IFormService {
