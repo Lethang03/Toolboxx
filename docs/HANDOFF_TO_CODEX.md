@@ -19,8 +19,8 @@ Theo yêu cầu nghiêm ngặt từ người dùng:
 3. **Thao tác tương tác hoàn chỉnh (No Dead Screens / No Dead Buttons):**
    - Đăng nhập, đăng ký, quên mật khẩu, đặt lại mật khẩu, xác thực 2 bước (TOTP MFA), quản lý API Token.
    - Dashboard quản lý dự án, tìm kiếm, lọc theo trạng thái, modal tạo mới, modal sao chép dự án (Clone).
-   - Trình thiết kế biểu mẫu (Form Builder) với 20 loại câu hỏi XLSForm, kéo-thả sắp xếp (HTML5 Drag & Drop), nhân bản câu hỏi (Clone), chuyển đổi nhãn song ngữ (VI/EN), ngăn kéo thư viện câu hỏi mẫu, biểu thức tính toán (`calculation`), bộ lọc lựa chọn con (`choiceFilter`), thẩm định cú pháp schema, phát hành phiên bản mới, xem trước (Preview).
-   - Trang thu thập dữ liệu trực tuyến công khai (`/forms/:id/fill`), hỗ trợ ngoại tuyến, nhận diện GPS thực, kiểm tra tính hợp lệ dữ liệu.
+   - Trình thiết kế biểu mẫu (Form Builder) với 20 loại câu hỏi XLSForm, kéo-thả sắp xếp (HTML5 Drag & Drop), nhân bản câu hỏi (Clone), chuyển đổi nhãn song ngữ (VI/EN), ngăn kéo thư viện câu hỏi mẫu, biểu thức tính toán (`calculation`), bộ lọc lựa chọn con (`choiceFilter`), thẩm định cú pháp schema, phát hành phiên bản mới, xem trước (Preview tích hợp QuestionRenderer tương tác).
+   - **Trang thu thập dữ liệu trực tuyến công khai (`/forms/:id/fill`):** Đã được thiết kế lại toàn diện theo chuẩn **MODERN FIELD SURVEY — PREMIUM ENTERPRISE FORM**, hỗ trợ chế độ Từng bước (Step-by-Step) và Xem toàn bộ (Full Form), thanh tiến độ %, thẻ Option Cards nguyên khối, thẻ GPS định vị và đo sai số, chụp ảnh camera trực tiếp, ghi âm phỏng vấn, lưu nháp tự động và khôi phục khi tải lại trang, màn hình rà soát thông tin (Review Screen), và màn hình thành công SaaS hiển thị mã UUID.
    - Bảng quản lý phiếu khảo sát (Data Submissions), sắp xếp theo cột, phân trang 10 phiếu/trang, tìm kiếm, lọc trạng thái, thanh tác vụ duyệt/từ chối hàng loạt, drawer xem chi tiết câu trả lời / GPS / ảnh / âm thanh, modal sửa dữ liệu.
    - Bản đồ GIS Leaflet hiển thị điểm khảo sát thực địa tại Gia Lai.
    - Báo cáo đồ họa, biểu đồ phân tích số liệu thu thập.
@@ -30,8 +30,8 @@ Theo yêu cầu nghiêm ngặt từ người dùng:
    - Quản trị tổ chức & không gian nhóm (`/organizations`).
    - Nhật ký kiểm toán hệ thống (`/audit`), modal xem JSON diff.
    - Bảng điều khiển giám sát hạ tầng máy chủ (`/admin`).
-4. **Kiểm thử tự động:** Đạt 100% (36/36 kịch bản passed) trên Playwright Chromium headless engine, 48 ảnh chụp màn hình bằng chứng lưu tại `frontend/tests/screenshots/audit/` và `frontend/tests/screenshots/responsive/`.
-5. **Độ tương thích thiết bị (Responsive):** Hoàn thành kiểm tra trên 5 độ phân giải (1440px Desktop, 1024px Laptop/Tablet ngang, 768px iPad đứng, 390px iPhone, 360px Android nhỏ) với drawer navigation linh hoạt trên màn hình nhỏ.
+4. **Kiểm thử tự động:** Đạt 100% (29/29 kịch bản survey redesign passed + 36/36 kịch bản audit passed) trên Playwright Chromium headless engine, 48 ảnh chụp màn hình kiểm toán cùng 4 ảnh chụp trước/sau và 6 ảnh responsive lưu tại `frontend/tests/screenshots/`.
+5. **Độ tương thích thiết bị (Responsive):** Hoàn thành kiểm tra trên 6 độ phân giải (1440px Desktop, 1024px Laptop/Tablet ngang, 768px iPad đứng, 430px iPhone Pro Max, 390px iPhone Standard, 360px Android nhỏ) với thanh điều hướng Sticky Bottom Bar linh hoạt.
 6. **Kiểm tra TypeScript:** `tsc -b && vite build` hoàn thành với 0 lỗi.
 
 ---
@@ -43,7 +43,7 @@ Frontend được thiết kế theo nguyên lý tách rời hoàn toàn giữa T
 ```mermaid
 flowchart TD
     subgraph UI_Layer ["Tầng Giao diện (Presentation Layer - Giữ nguyên 100%)"]
-        Components["React Pages & Tabs\n(Dashboard, FormBuilder, Submissions, Map, Library, Billing...)"]
+        Components["React Pages & Tabs\n(Dashboard, FormBuilder, Submissions, Map, PublicSurvey, Library, Billing...)"]
     end
 
     subgraph Service_Contracts ["Hợp đồng Dịch vụ (Service Interfaces)"]
@@ -70,7 +70,7 @@ flowchart TD
    - `AuthService` (đã hỗ trợ `forgotPassword`, `resetPassword`, `verifyMfa`, `apiTokens`)
    - `ProjectService`
    - `FormService`
-   - `SubmissionService`
+   - `SubmissionService` (hỗ trợ `createSubmission(projectId, formId, answers, location)`)
    - `ReportService`
    - `WebhookService`
    - `AiService`
@@ -107,13 +107,21 @@ Khi người dùng ra chỉ thị bắt đầu triển khai Backend:
 
 ## 4. HỒ SƠ TÀI LIỆU KIỂM TOÁN VÀ NGHIỆM THU ĐÃ LẬP
 
+### 4.1. Hồ sơ Kiểm toán Toàn diện Hệ thống
 1. `docs/FULL_FRONTEND_AUDIT.md`: Báo cáo tổng thể kiểm toán đối chiếu 22 nhóm tính năng KoboToolbox.
 2. `docs/FEATURE_COVERAGE_MATRIX.md`: Ma trận độ bao phủ chi tiết 22 nhóm tính năng và trạng thái xử lý logic.
 3. `docs/INTERACTION_TEST_MATRIX.md`: Bảng kết quả kiểm thử tương tác động trên toàn bộ các modal, drawer, tabs và controls.
-4. `docs/FORM_BUILDER_AUDIT.md`: Báo cáo chuyên sâu về Form Builder (20 loại câu hỏi, Drag & Drop, Clone, Skip logic, Calculation, Choice Filter, Ngân hàng câu hỏi).
-5. `docs/RESPONSIVE_TEST_REPORT.md`: Báo cáo kiểm thử responsive chi tiết trên 5 viewports (1440px, 1024px, 768px, 390px, 360px).
-6. `docs/MOCK_TO_API_MIGRATION_AUDIT.md`: Hướng dẫn kỹ thuật và danh sách interface dành cho Codex để chuyển từ Mock sang Django REST API.
-7. `docs/REMAINING_FRONTEND_WORK.md`: Đánh giá khối lượng công việc frontend còn lại (Frontend đã đạt 100%, 0 công việc tồn đọng).
-8. `docs/UI_COMPLETION_MATRIX.md`: Ma trận nghiệm thu giao diện 22 nhóm tính năng có đính kèm ảnh chụp màn hình Playwright.
+4. `docs/FORM_BUILDER_AUDIT.md`: Báo cáo chuyên sâu về Form Builder.
+5. `docs/RESPONSIVE_TEST_REPORT.md`: Báo cáo kiểm thử responsive hệ thống chung.
+6. `docs/MOCK_TO_API_MIGRATION_AUDIT.md`: Hướng dẫn kỹ thuật và danh sách interface dành cho Codex.
+7. `docs/REMAINING_FRONTEND_WORK.md`: Đánh giá khối lượng công việc frontend còn lại.
+8. `docs/UI_COMPLETION_MATRIX.md`: Ma trận nghiệm thu 22 nhóm giao diện.
 9. `docs/UI_TEST_REPORT.md`: Báo cáo chạy kiểm thử tự động Playwright.
 10. `MODULE_PROGRESS.md`: Bảng theo dõi tiến độ tổng thể của toàn bộ dự án Munashi Toolbox.
+
+### 4.2. Hồ sơ Tái Thiết Kế Biểu Mẫu Khảo Sát (Modern Field Survey Redesign)
+11. `docs/SURVEY_UI_REDESIGN_REPORT.md`: Báo cáo tổng thể tái thiết kế biểu mẫu phỏng vấn thực địa.
+12. `docs/SURVEY_COMPONENT_INVENTORY.md`: Bảng kiểm kê chi tiết các component trong bộ survey engine.
+13. `docs/SURVEY_INTERACTION_TEST.md`: Ma trận 29 kịch bản kiểm thử tự động tương tác Playwright.
+14. `docs/SURVEY_RESPONSIVE_REPORT.md`: Báo cáo đo kiểm responsive trên 6 độ phân giải (360px - 1440px).
+15. `docs/SURVEY_BEFORE_AFTER.md`: Báo cáo đối chiếu 10 tiêu chí trước và sau khi thiết kế lại kèm ảnh chụp màn hình.

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Project, FormSchema, Question, QuestionType, ChoiceOption } from '../../types';
 import { formService } from '../../services';
 import { useToast } from '../../context/ToastContext';
+import { QuestionRenderer } from '../survey/QuestionRenderer';
 import { 
   Plus, Play, CheckCircle2, AlertTriangle, Upload, Download, 
   Trash2, Edit3, ArrowUp, ArrowDown, Eye, HelpCircle, 
@@ -37,6 +38,12 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
   const [newVersionTag, setNewVersionTag] = useState(`v1.${parseInt(schema.version.split('.')[1] || '0') + 1}.0`);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [isValidating, setIsValidating] = useState(false);
+  const [previewAnswers, setPreviewAnswers] = useState<Record<string, any>>({});
+  const [previewLocation, setPreviewLocation] = useState<{ latitude: number; longitude: number; accuracy: number } | null>({
+    latitude: 13.9833,
+    longitude: 108.0000,
+    accuracy: 3.5,
+  });
 
   // Form question edit state
   const [editLabelVi, setEditLabelVi] = useState('');
@@ -869,51 +876,31 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
         width="2xl"
       >
         <div className="space-y-6">
-          <div className="bg-primary-50 p-3 rounded-xl border border-primary-200 text-xs text-primary-800">
-            Đây là giao diện tương tác mô phỏng hiển thị trên trình duyệt hoặc KoboCollect của điều tra viên.
+          <div className="bg-primary-50 p-3.5 rounded-xl border border-primary-200 text-xs text-primary-900 flex items-center justify-between">
+            <div>
+              <span className="font-bold block">Chế độ Xem trước Tương tác</span>
+              <span className="text-[11px] text-primary-700">Mô phỏng hiển thị phiếu khảo sát thực tế trên máy tính bảng hoặc điện thoại của điều tra viên.</span>
+            </div>
+            <span className="text-[10px] font-mono font-bold bg-white px-2 py-0.5 rounded border border-primary-200 text-primary-800">
+              Interactive Preview
+            </span>
           </div>
 
           <div className="space-y-4">
             {questions.map((q) => (
-              <div key={q.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="font-bold text-slate-900">
-                    {displayLang === 'en' && q.label.en ? q.label.en : q.label.vi}{' '}
-                    {q.required && <span className="text-rose-500">*</span>}
-                  </label>
-                  <span className="font-mono text-[10px] text-slate-400 bg-white px-1.5 py-0.5 rounded border">
-                    {q.type}
-                  </span>
-                </div>
-
-                {q.hint?.vi && (
-                  <p className="text-[11px] text-slate-500 italic">
-                    {displayLang === 'en' && q.hint.en ? q.hint.en : q.hint.vi}
-                  </p>
-                )}
-
-                {/* Simulated widget */}
-                <div className="pt-1">
-                  {q.type === 'text' && (
-                    <input type="text" disabled placeholder="Nhập văn bản..." className="w-full text-xs border rounded-lg p-2 bg-white text-slate-400" />
-                  )}
-                  {q.type === 'integer' && (
-                    <input type="number" disabled placeholder="0" className="w-full text-xs border rounded-lg p-2 bg-white text-slate-400" />
-                  )}
-                  {q.type === 'select_one' && (
-                    <div className="space-y-1 text-slate-600">
-                      <label className="flex items-center gap-2"><input type="radio" disabled /> Lựa chọn A</label>
-                      <label className="flex items-center gap-2"><input type="radio" disabled /> Lựa chọn B</label>
-                    </div>
-                  )}
-                  {q.type === 'geopoint' && (
-                    <div className="p-3 bg-white border rounded-lg text-slate-500 flex items-center justify-between">
-                      <span>13.9833, 108.0000 (Gia Lai)</span>
-                      <Badge variant="neutral">GPS Ready</Badge>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <QuestionRenderer
+                key={q.id}
+                question={q}
+                choiceOptions={schema.choiceLists[q.choiceListName || ''] || []}
+                value={previewAnswers[q.name]}
+                onChange={(val) => setPreviewAnswers(prev => ({ ...prev, [q.name]: val }))}
+                displayLang={displayLang}
+                location={previewLocation}
+                onCaptureGps={() => {
+                  setPreviewLocation({ latitude: 13.9833, longitude: 108.0000, accuracy: 3.5 });
+                  success('Đã lấy tọa độ GPS mô phỏng', '13.9833, 108.0000');
+                }}
+              />
             ))}
           </div>
         </div>

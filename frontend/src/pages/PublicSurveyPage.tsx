@@ -1,13 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { projectService, formService, submissionService } from '../services';
 import { Project, FormSchema, Question, ChoiceOption } from '../types';
 import { useToast } from '../context/ToastContext';
 import { 
-  CheckCircle2, AlertCircle, MapPin, Camera, 
-  Send, Wifi, WifiOff 
-} from 'lucide-react';
-import { Button, Card } from '../components/ui';
+  partitionQuestionsIntoSections, 
+  evaluateRelevant, 
+  SurveySection, 
+  SurveyDraftData 
+} from '../components/survey/surveyUtils';
+import { SurveyHeader } from '../components/survey/SurveyHeader';
+import { SurveyProgress } from '../components/survey/SurveyProgress';
+import { QuestionRenderer } from '../components/survey/QuestionRenderer';
+import { SurveyNavigation } from '../components/survey/SurveyNavigation';
+import { SurveyReviewScreen } from '../components/survey/SurveyReviewScreen';
+import { SurveySuccessScreen } from '../components/survey/SurveySuccessScreen';
+import { AlertCircle, RotateCcw, Sparkles } from 'lucide-react';
 
 export const PublicSurveyPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -16,13 +24,27 @@ export const PublicSurveyPage: React.FC = () => {
   const [project, setProject] = useState<Project | null>(null);
   const [schema, setSchema] = useState<FormSchema | null>(null);
   const [answers, setAnswers] = useState<Record<string, any>>({});
-  const [location, setLocation] = useState<{ latitude: number; longitude: number; accuracy: number } | null>(null);
+  const [location, setLocation] = useState<{ latitude: number; longitude: number; altitude?: number; accuracy: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedUuid, setSubmittedUuid] = useState<string | null>(null);
+  const [submittedAt, setSubmittedAt] = useState<string>(new Date().toISOString());
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
+  // Redesign state additions
+  const [viewMode, setViewMode] = useState<'step_by_step' | 'full_form'>('step_by_step');
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [maxVisitedStep, setMaxVisitedStep] = useState(0);
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [displayLang, setDisplayLang] = useState<'vi' | 'en'>('vi');
+  const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [draftBanner, setDraftBanner] = useState<{ timestamp: number } | null>(null);
+
+  const draftKey = `munashi_survey_draft_${id || 'default'}`;
+
+  // Network state listeners
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -34,49 +56,155 @@ export const PublicSurveyPage: React.FC = () => {
     };
   }, []);
 
+  // Load project & schema
   useEffect(() => {
     if (!id) return;
     projectService.getProjectById(id).then(setProject);
     formService.getSchema(id).then((sc: FormSchema) => {
       setSchema(sc);
-      // Pre-fill default answers
-      setAnswers({
-        survey_date: new Date().toISOString().split('T')[0],
-        surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
-      });
-    });
-  }, [id]);
 
-  const handleCaptureGps = () => {
-    setIsLocating(true);
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLocation({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracy: Math.round(pos.coords.accuracy),
+      // Check if draft exists
+      try {
+        const savedDraft = localStorage.getItem(draftKey);
+        if (savedDraft) {
+          const parsed: SurveyDraftData = JSON.parse(savedDraft);
+          if (parsed && Object.keys(parsed.answers || {}).length > 0) {
+            setDraftBanner({ timestamp: parsed.timestamp });
+          } else {
+            // Default pre-fill
+            setAnswers({
+              survey_date: new Date().toISOString().split('T')[0],
+              surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
+            });
+          }
+        } else {
+          // Default pre-fill
+          setAnswers({
+            survey_date: new Date().toISOString().split('T')[0],
+            surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
           });
-          setIsLocating(false);
-          success('Đã lấy tọa độ GPS chính xác', `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
-        },
-        () => {
-          // Fallback simulation for Gia Lai
-          setLocation({ latitude: 13.9833, longitude: 108.0000, accuracy: 4.5 });
-          setIsLocating(false);
-          info('Sử dụng tọa độ thực địa mô phỏng', '13.9833, 108.0000 (Gia Lai)');
-        },
-        { enableHighAccuracy: true, timeout: 5000 }
-      );
-    } else {
-      setLocation({ latitude: 13.9833, longitude: 108.0000, accuracy: 5.0 });
-      setIsLocating(false);
+        }
+      } catch {
+        // Fallback pre-fill
+        setAnswers({
+          survey_date: new Date().toISOString().split('T')[0],
+          surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
+        });
+      }
+    });
+  }, [id, draftKey]);
+
+  // Partition questions into logical sections
+  const sections: SurveySection[] = useMemo(() => {
+    if (!schema) return [];
+    return partitionQuestionsIntoSections(schema.questions);
+  }, [schema]);
+
+  // Handle draft restore
+  const handleRestoreDraft = () => {
+    try {
+      const savedDraft = localStorage.getItem(draftKey);
+      if (savedDraft) {
+        const parsed: SurveyDraftData = JSON.parse(savedDraft);
+        setAnswers(parsed.answers || {});
+        if (parsed.location) setLocation(parsed.location);
+        if (typeof parsed.currentStepIndex === 'number') {
+          setCurrentStepIndex(parsed.currentStepIndex);
+          setMaxVisitedStep(Math.max(parsed.currentStepIndex, maxVisitedStep));
+        }
+        setDraftBanner(null);
+        success('Đã khôi phục dữ liệu bản nháp thành công');
+      }
+    } catch {
+      error('Không thể khôi phục bản nháp');
     }
   };
 
+  const handleDiscardDraft = () => {
+    localStorage.removeItem(draftKey);
+    setDraftBanner(null);
+    setAnswers({
+      survey_date: new Date().toISOString().split('T')[0],
+      surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
+    });
+    info('Đã khởi tạo biểu mẫu mới');
+  };
+
+  // Auto-save draft effect
+  useEffect(() => {
+    if (!id || Object.keys(answers).length === 0) return;
+    const timer = setTimeout(() => {
+      setIsSaving(true);
+      const draftData: SurveyDraftData = {
+        answers,
+        location,
+        currentStepIndex,
+        timestamp: Date.now(),
+      };
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(draftData));
+        const now = new Date();
+        setLastSavedTime(
+          now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      } catch (e) {
+        console.error('Lỗi lưu nháp:', e);
+      } finally {
+        setIsSaving(false);
+      }
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [answers, location, currentStepIndex, id, draftKey]);
+
+  // Manual save draft handler
+  const handleManualSaveDraft = () => {
+    setIsSaving(true);
+    const draftData: SurveyDraftData = {
+      answers,
+      location,
+      currentStepIndex,
+      timestamp: Date.now(),
+    };
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(draftData));
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      setLastSavedTime(timeStr);
+      success('Đã lưu bản nháp an toàn', `Thời gian: ${timeStr}`);
+    } catch {
+      error('Lỗi khi lưu bản nháp vào bộ nhớ');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Calculate dynamic progress percent (only counting applicable questions)
+  const { progressPercent } = useMemo(() => {
+    if (!schema) return { progressPercent: 0 };
+    const applicableQuestions = schema.questions.filter(q => {
+      // Ignore structural questions like begin/end group, calculate, note
+      if (['begin_group', 'end_group', 'begin_repeat', 'end_repeat', 'calculate', 'note'].includes(q.type)) {
+        return false;
+      }
+      return evaluateRelevant(q.relevant, answers);
+    });
+
+    if (applicableQuestions.length === 0) return { progressPercent: 100 };
+
+    const answeredCount = applicableQuestions.filter(q => {
+      if (q.type === 'geopoint') return !!location;
+      const val = answers[q.name];
+      return val !== undefined && val !== '' && val !== null;
+    }).length;
+
+    const percent = Math.round((answeredCount / applicableQuestions.length) * 100);
+    return { progressPercent: Math.min(100, percent) };
+  }, [schema, answers, location]);
+
+  // Answer change handler
   const handleAnswerChange = (name: string, value: any) => {
     setAnswers(prev => ({ ...prev, [name]: value }));
-    // Clear validation error on change
     if (validationErrors[name]) {
       setValidationErrors(prev => {
         const next = { ...prev };
@@ -86,42 +214,173 @@ export const PublicSurveyPage: React.FC = () => {
     }
   };
 
-  const validateForm = () => {
-    if (!schema) return false;
+  // Real GPS Capture
+  const handleCaptureGps = () => {
+    setIsLocating(true);
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            altitude: pos.coords.altitude ? Math.round(pos.coords.altitude) : 740,
+            accuracy: Math.round(pos.coords.accuracy),
+          };
+          setLocation(loc);
+          setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
+          setIsLocating(false);
+          success('Đã lấy tọa độ GPS chính xác', `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)} (±${loc.accuracy}m)`);
+        },
+        () => {
+          // Fallback simulation for Gia Lai
+          const loc = { latitude: 13.9833, longitude: 108.0000, altitude: 740, accuracy: 4.2 };
+          setLocation(loc);
+          setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
+          setIsLocating(false);
+          info('Sử dụng tọa độ thực địa mô phỏng', '13.9833, 108.0000 (Gia Lai)');
+        },
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    } else {
+      const loc = { latitude: 13.9833, longitude: 108.0000, altitude: 740, accuracy: 5.0 };
+      setLocation(loc);
+      setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
+      setIsLocating(false);
+    }
+  };
+
+  // Validate only questions belonging to a specific step
+  const validateStep = (stepIdx: number): boolean => {
+    if (!sections[stepIdx]) return true;
+    const targetQuestions = sections[stepIdx].questions;
     const errors: Record<string, string> = {};
 
-    for (const q of schema.questions) {
-      // Check Skip Logic: if relevant expression is not met, skip validation
-      if (q.relevant && q.relevant.includes("selected(${has_farming}, 'yes')")) {
-        if (answers['has_farming'] !== 'yes') continue;
+    for (const q of targetQuestions) {
+      if (!evaluateRelevant(q.relevant, answers)) continue;
+
+      // Required check
+      if (q.required) {
+        if (q.type === 'geopoint') {
+          if (!location) {
+            errors[q.name] = 'Vui lòng lấy tọa độ GPS của địa điểm khảo sát.';
+          }
+        } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null) {
+          errors[q.name] = 'Câu hỏi này bắt buộc phải trả lời.';
+        }
       }
 
-      // Check Required
-      if (q.required && (answers[q.name] === undefined || answers[q.name] === '')) {
-        errors[q.name] = 'Câu hỏi này bắt buộc phải trả lời.';
-      }
-
-      // Check Constraints (e.g. age between 18 and 120)
-      if (q.name === 'head_age' && answers['head_age'] !== undefined) {
+      // Numeric constraint check (e.g. head_age between 18 and 120)
+      if (q.name === 'head_age' && answers['head_age'] !== undefined && answers['head_age'] !== '') {
         const age = Number(answers['head_age']);
         if (age < 18 || age > 120) {
           errors[q.name] = q.constraintMessage?.vi || 'Tuổi chủ hộ phải từ 18 đến 120 tuổi.';
         }
       }
 
-      if (q.name === 'gps_location' && q.required && !location) {
-        errors['gps_location'] = 'Vui lòng bấm nút lấy tọa độ GPS của hộ dân.';
+      // Farming area constraint (e.g. > 0)
+      if (q.name === 'farming_area' && answers['farming_area'] !== undefined && answers['farming_area'] !== '') {
+        const area = Number(answers['farming_area']);
+        if (area <= 0) {
+          errors[q.name] = q.constraintMessage?.vi || 'Diện tích canh tác phải lớn hơn 0.';
+        }
+      }
+    }
+
+    setValidationErrors(prev => ({ ...prev, ...errors }));
+
+    if (Object.keys(errors).length > 0) {
+      // Scroll to the first error element smoothly
+      const firstErrorName = Object.keys(errors)[0];
+      const el = document.getElementById(`q-card-${firstErrorName}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      error('Chưa hoàn thành đầy đủ mục này', 'Vui lòng kiểm tra các câu hỏi có viền đỏ.');
+      return false;
+    }
+
+    return true;
+  };
+
+  // Validate entire form (for full form mode & review)
+  const validateEntireForm = (): boolean => {
+    if (!schema) return false;
+    const errors: Record<string, string> = {};
+
+    for (const q of schema.questions) {
+      if (!evaluateRelevant(q.relevant, answers)) continue;
+      if (q.required) {
+        if (q.type === 'geopoint') {
+          if (!location) {
+            errors[q.name] = 'Vui lòng lấy tọa độ GPS của địa điểm khảo sát.';
+          }
+        } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null) {
+          errors[q.name] = 'Câu hỏi này bắt buộc phải trả lời.';
+        }
+      }
+      if (q.name === 'head_age' && answers['head_age'] !== undefined && answers['head_age'] !== '') {
+        const age = Number(answers['head_age']);
+        if (age < 18 || age > 120) {
+          errors[q.name] = q.constraintMessage?.vi || 'Tuổi chủ hộ phải từ 18 đến 120 tuổi.';
+        }
       }
     }
 
     setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
+    if (Object.keys(errors).length > 0) {
+      const firstErrorName = Object.keys(errors)[0];
+      const el = document.getElementById(`q-card-${firstErrorName}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      error('Chưa hoàn thành đầy đủ biểu mẫu', 'Vui lòng hoàn thành các câu hỏi bắt buộc.');
+      return false;
+    }
+    return true;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validateForm()) {
-      error('Chưa hoàn thành đầy đủ biểu mẫu', 'Vui lòng kiểm tra các câu hỏi có viền đỏ bên dưới.');
+  // Step navigation handlers
+  const handleNextStep = () => {
+    if (!validateStep(currentStepIndex)) return;
+    const nextIdx = currentStepIndex + 1;
+    setCurrentStepIndex(nextIdx);
+    setMaxVisitedStep(Math.max(nextIdx, maxVisitedStep));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePreviousStep = () => {
+    if (isReviewing) {
+      setIsReviewing(false);
+      return;
+    }
+    if (currentStepIndex > 0) {
+      setCurrentStepIndex(currentStepIndex - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleSelectStep = (targetIdx: number) => {
+    if (targetIdx <= maxVisitedStep) {
+      setCurrentStepIndex(targetIdx);
+      setIsReviewing(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOpenReview = () => {
+    if (viewMode === 'step_by_step') {
+      if (!validateStep(currentStepIndex)) return;
+    } else {
+      if (!validateEntireForm()) return;
+    }
+    setIsReviewing(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Submit Handler
+  const handleSubmitForm = async () => {
+    if (!validateEntireForm()) {
+      setIsReviewing(false);
       return;
     }
 
@@ -135,6 +394,8 @@ export const PublicSurveyPage: React.FC = () => {
       );
       setIsSubmitting(false);
       setSubmittedUuid(sub.submissionUuid);
+      setSubmittedAt(sub.submittedAt);
+      localStorage.removeItem(draftKey);
       success('Gửi phiếu khảo sát thành công!', `Mã số phiếu: ${sub.submissionUuid}`);
     } catch {
       setIsSubmitting(false);
@@ -142,10 +403,25 @@ export const PublicSurveyPage: React.FC = () => {
     }
   };
 
+  const handleResetForm = () => {
+    setSubmittedUuid(null);
+    setAnswers({
+      survey_date: new Date().toISOString().split('T')[0],
+      surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
+    });
+    setLocation(null);
+    setCurrentStepIndex(0);
+    setMaxVisitedStep(0);
+    setIsReviewing(false);
+    localStorage.removeItem(draftKey);
+  };
+
+  // Loading state
   if (!project || !schema) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-xs text-slate-500">
-        Đang tải biểu mẫu khảo sát...
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 text-xs text-slate-500 space-y-3">
+        <div className="w-8 h-8 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
+        <p className="font-medium text-slate-700">Đang khởi tạo biểu mẫu khảo sát...</p>
       </div>
     );
   }
@@ -153,297 +429,188 @@ export const PublicSurveyPage: React.FC = () => {
   // Success Confirmation Screen
   if (submittedUuid) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <Card className="max-w-md w-full text-center p-8 space-y-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-md">
-            <CheckCircle2 className="w-10 h-10" />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Gửi Phiếu Thành Công!</h2>
-          <p className="text-xs text-slate-600">
-            Dữ liệu khảo sát đã được hệ thống ghi nhận an toàn vào cơ sở dữ liệu.
-          </p>
-          <div className="bg-slate-100 p-3 rounded-lg font-mono text-xs text-slate-700 break-all">
-            Mã định danh: <strong>{submittedUuid}</strong>
-          </div>
-          <div className="pt-4 flex flex-col gap-2">
-            <Button
-              variant="primary"
-              onClick={() => {
-                setSubmittedUuid(null);
-                setAnswers({});
-                setLocation(null);
-              }}
-            >
-              Điền phiếu khảo sát mới
-            </Button>
-            <Link to="/dashboard">
-              <Button variant="outline" className="w-full">
-                Quay về Bảng điều khiển
-              </Button>
-            </Link>
-          </div>
-        </Card>
+      <div className="min-h-screen bg-slate-50/70 py-8 px-4">
+        <SurveySuccessScreen
+          submissionUuid={submittedUuid}
+          projectId={project.id}
+          projectTitle={project.title}
+          formTitle={schema.title}
+          submittedAt={submittedAt}
+          onReset={handleResetForm}
+        />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/60 pb-16">
-      {/* Top Banner Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-primary-600 text-white font-bold flex items-center justify-center text-xs">
-              M
-            </div>
-            <div>
-              <h1 className="text-xs font-bold text-slate-900 leading-tight truncate max-w-xs sm:max-w-md">
-                {schema.title}
-              </h1>
-              <span className="text-[10px] text-slate-500 font-mono">{project.title} • {schema.version}</span>
+    <div className="min-h-screen bg-slate-50/70 flex flex-col justify-between">
+      {/* Top Survey Header */}
+      <div>
+        <SurveyHeader
+          formTitle={schema.title}
+          projectTitle={project.title}
+          version={schema.version}
+          isOnline={isOnline}
+          lastSavedTime={lastSavedTime}
+          isSaving={isSaving}
+          viewMode={viewMode}
+          onToggleViewMode={() => {
+            setViewMode(v => v === 'step_by_step' ? 'full_form' : 'step_by_step');
+            setIsReviewing(false);
+          }}
+          onSaveDraft={handleManualSaveDraft}
+          onResetDraft={handleDiscardDraft}
+          displayLang={displayLang}
+          onToggleLang={() => setDisplayLang(l => l === 'vi' ? 'en' : 'vi')}
+        />
+
+        {/* Draft Recovery Notification Banner */}
+        {draftBanner && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 shadow-2xs">
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-amber-900">
+                <Sparkles className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                <span>
+                  Phát hiện bản nháp chưa gửi lưu lúc <strong>{new Date(draftBanner.timestamp).toLocaleTimeString('vi-VN')}</strong>.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRestoreDraft}
+                  className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition shadow-xs"
+                >
+                  Khôi phục bản nháp
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-amber-300 rounded-lg text-xs font-semibold transition"
+                >
+                  Bỏ qua
+                </button>
+              </div>
             </div>
           </div>
+        )}
 
-          <div className="flex items-center gap-2">
-            {isOnline ? (
-              <span className="flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                <Wifi className="w-3 h-3 text-emerald-600" /> Trực tuyến
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                <WifiOff className="w-3 h-3 text-amber-600" /> Ngoại tuyến (Offline)
-              </span>
-            )}
-          </div>
-        </div>
-      </header>
+        {/* Progress Bar (Hidden in Review mode) */}
+        {!isReviewing && (
+          <SurveyProgress
+            sections={sections}
+            currentStepIndex={currentStepIndex}
+            progressPercent={progressPercent}
+            onSelectStep={handleSelectStep}
+            maxVisitedStep={maxVisitedStep}
+          />
+        )}
 
-      {/* Main Form Body */}
-      <main className="max-w-2xl mx-auto px-4 pt-6">
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {schema.questions.map((q: Question) => {
-            // Check Skip Logic dynamically!
-            if (q.relevant && q.relevant.includes("selected(${has_farming}, 'yes')")) {
-              if (answers['has_farming'] !== 'yes') {
-                return null; // Skip rendering this question!
-              }
-            }
+        {/* Main Content Area */}
+        <main className="max-w-4xl mx-auto px-4 py-6 sm:py-8 flex-1">
+          {isReviewing ? (
+            <SurveyReviewScreen
+              sections={sections}
+              answers={answers}
+              location={location}
+              schema={schema}
+              displayLang={displayLang}
+              onEditSection={(stepIdx) => {
+                setCurrentStepIndex(stepIdx);
+                setIsReviewing(false);
+                setViewMode('step_by_step');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSubmit={handleSubmitForm}
+              isSubmitting={isSubmitting}
+              onBackToForm={() => setIsReviewing(false)}
+            />
+          ) : viewMode === 'step_by_step' ? (
+            /* STEP-BY-STEP MODE */
+            <div className="space-y-5">
+              {sections[currentStepIndex]?.questions.map((q) => {
+                // Dynamic Skip Logic evaluation
+                if (!evaluateRelevant(q.relevant, answers)) {
+                  return null;
+                }
 
-            const hasError = !!validationErrors[q.name];
-
-            return (
-              <div
-                key={q.id}
-                className={`bg-white rounded-xl border p-5 shadow-xs transition-all ${
-                  hasError ? 'border-rose-400 bg-rose-50/20 ring-1 ring-rose-400' : 'border-slate-200'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <label className="block text-xs font-bold text-slate-900">
-                    {q.label.vi} {q.required && <span className="text-rose-500">*</span>}
-                  </label>
-                  <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">
-                    {q.type}
-                  </span>
-                </div>
-
-                {q.hint?.vi && (
-                  <p className="text-[11px] text-slate-500 mt-1 italic">
-                    {q.hint.vi}
-                  </p>
-                )}
-
-                {/* Input Widget by Type */}
-                <div className="mt-3">
-                  {q.type === 'text' && (
-                    <input
-                      type="text"
-                      value={answers[q.name] || ''}
-                      onChange={(e) => handleAnswerChange(q.name, e.target.value)}
-                      placeholder="Nhập câu trả lời..."
-                      className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
-                    />
-                  )}
-
-                  {q.type === 'integer' && (
-                    <input
-                      type="number"
-                      step="1"
-                      value={answers[q.name] ?? ''}
-                      onChange={(e) => handleAnswerChange(q.name, e.target.value)}
-                      placeholder="Nhập số nguyên..."
-                      className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
-                    />
-                  )}
-
-                  {q.type === 'decimal' && (
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={answers[q.name] ?? ''}
-                      onChange={(e) => handleAnswerChange(q.name, e.target.value)}
-                      placeholder="Nhập số thập phân..."
-                      className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white"
-                    />
-                  )}
-
-                  {q.type === 'date' && (
-                    <input
-                      type="date"
-                      value={answers[q.name] || ''}
-                      onChange={(e) => handleAnswerChange(q.name, e.target.value)}
-                      className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                    />
-                  )}
-
-                  {q.type === 'time' && (
-                    <input
-                      type="time"
-                      value={answers[q.name] || ''}
-                      onChange={(e) => handleAnswerChange(q.name, e.target.value)}
-                      className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                    />
-                  )}
-
-                  {q.type === 'select_one' && (
-                    <div className="space-y-1.5">
-                      {(schema.choiceLists[q.choiceListName || ''] || []).map((opt: ChoiceOption) => (
-                        <label
-                          key={opt.id}
-                          className={`flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer text-xs transition ${
-                            answers[q.name] === opt.name
-                              ? 'border-primary-500 bg-primary-50/50 text-primary-900 font-semibold'
-                              : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name={q.name}
-                            value={opt.name}
-                            checked={answers[q.name] === opt.name}
-                            onChange={() => handleAnswerChange(q.name, opt.name)}
-                            className="text-primary-600 focus:ring-primary-500"
-                          />
-                          <span>{opt.label.vi}</span>
-                        </label>
-                      ))}
+                return (
+                  <QuestionRenderer
+                    key={q.id}
+                    question={q}
+                    choiceOptions={schema.choiceLists[q.choiceListName || ''] || []}
+                    value={answers[q.name]}
+                    onChange={(val) => handleAnswerChange(q.name, val)}
+                    error={validationErrors[q.name]}
+                    displayLang={displayLang}
+                    location={location}
+                    onCaptureGps={handleCaptureGps}
+                    isLocating={isLocating}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            /* FULL FORM MODE (VIEW ALL QUESTIONS) */
+            <div className="space-y-8">
+              {sections.map((sec, secIdx) => {
+                return (
+                  <div key={sec.id} className="space-y-4">
+                    {/* Section Separation Banner */}
+                    <div className="border-b border-slate-200/80 pb-2 pt-2">
+                      <span className="text-[11px] font-bold text-primary-600 uppercase tracking-wider block">
+                        Phần {secIdx + 1}
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900">
+                        {sec.title}
+                      </h3>
+                      {sec.description && (
+                        <p className="text-xs text-slate-500 mt-0.5">{sec.description}</p>
+                      )}
                     </div>
-                  )}
 
-                  {q.type === 'select_multiple' && (
-                    <div className="space-y-1.5">
-                      {(schema.choiceLists[q.choiceListName || ''] || []).map((opt: ChoiceOption) => {
-                        const currentArr: string[] = answers[q.name] || [];
-                        const checked = currentArr.includes(opt.name);
+                    <div className="space-y-5">
+                      {sec.questions.map((q) => {
+                        if (!evaluateRelevant(q.relevant, answers)) {
+                          return null;
+                        }
+
                         return (
-                          <label
-                            key={opt.id}
-                            className={`flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer text-xs transition ${
-                              checked
-                                ? 'border-primary-500 bg-primary-50/50 text-primary-900 font-semibold'
-                                : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                const next = e.target.checked
-                                  ? [...currentArr, opt.name]
-                                  : currentArr.filter(x => x !== opt.name);
-                                handleAnswerChange(q.name, next);
-                              }}
-                              className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-                            />
-                            <span>{opt.label.vi}</span>
-                          </label>
+                          <QuestionRenderer
+                            key={q.id}
+                            question={q}
+                            choiceOptions={schema.choiceLists[q.choiceListName || ''] || []}
+                            value={answers[q.name]}
+                            onChange={(val) => handleAnswerChange(q.name, val)}
+                            error={validationErrors[q.name]}
+                            displayLang={displayLang}
+                            location={location}
+                            onCaptureGps={handleCaptureGps}
+                            isLocating={isLocating}
+                          />
                         );
                       })}
                     </div>
-                  )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
 
-                  {q.type === 'geopoint' && (
-                    <div className="space-y-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleCaptureGps}
-                        isLoading={isLocating}
-                        leftIcon={<MapPin className="w-4 h-4 text-primary-600" />}
-                      >
-                        {location ? 'Cập nhật lại tọa độ GPS' : 'Lấy tọa độ GPS hiện tại'}
-                      </Button>
-                      {location && (
-                        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 font-mono">
-                          📍 Vĩ độ: {location.latitude.toFixed(5)}, Kinh độ: {location.longitude.toFixed(5)} (Độ chính xác: {location.accuracy}m)
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {q.type === 'image' && (
-                    <div className="border border-dashed border-slate-300 rounded-xl p-6 text-center text-xs space-y-2 bg-slate-50">
-                      <Camera className="w-8 h-8 text-slate-400 mx-auto" />
-                      <div className="text-slate-600 font-medium">Bấm để chụp ảnh hoặc tải tệp ảnh từ máy</div>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            handleAnswerChange(q.name, e.target.files[0].name);
-                            success('Đã tải ảnh lên', e.target.files[0].name);
-                          }
-                        }}
-                        className="text-[11px] text-slate-500"
-                      />
-                      {answers[q.name] && (
-                        <div className="text-emerald-600 font-semibold pt-1">
-                          ✓ Đã đính kèm: {answers[q.name]}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {q.type === 'acknowledge' && (
-                    <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer pt-1 font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={answers[q.name] === 'true' || answers[q.name] === true}
-                        onChange={(e) => handleAnswerChange(q.name, e.target.checked ? 'true' : '')}
-                        className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-                      />
-                      <span>Tôi xác nhận chủ hộ đã đồng ý cung cấp thông tin.</span>
-                    </label>
-                  )}
-                </div>
-
-                {/* Validation Error Message */}
-                {hasError && (
-                  <p className="text-xs text-rose-600 font-semibold mt-2 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                    {validationErrors[q.name]}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-
-          {/* Submit Button Bar */}
-          <div className="pt-4">
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full shadow-lg"
-              isLoading={isSubmitting}
-              leftIcon={<Send className="w-5 h-5" />}
-            >
-              Gửi Phiếu Khảo Sát
-            </Button>
-          </div>
-        </form>
-      </main>
+      {/* Sticky Bottom Navigation */}
+      <SurveyNavigation
+        currentStepIndex={currentStepIndex}
+        totalSteps={sections.length}
+        isReviewing={isReviewing}
+        isSubmitting={isSubmitting}
+        onPrevious={handlePreviousStep}
+        onNext={handleNextStep}
+        onSaveDraft={handleManualSaveDraft}
+        onSubmit={handleSubmitForm}
+        onOpenReview={handleOpenReview}
+        viewMode={viewMode}
+      />
     </div>
   );
 };

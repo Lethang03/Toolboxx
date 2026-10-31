@@ -46,3 +46,27 @@
 4. **Modals & Drawers:** Hiển thị mượt mà với backdrop mờ (`backdrop-blur-sm`), tự động khóa cuộn trang nền (`overflow-hidden`).
 5. **Toast Notifications:** Thông báo phản hồi xuất hiện góc trên bên phải, tự động biến mất sau 4.000ms.
 
+---
+
+## 4. MODERN FIELD SURVEY — DESIGN SPECIFICATION (BỔ SUNG REDESIGN)
+
+Được áp dụng chuyên biệt cho phân hệ thu thập dữ liệu thực địa `/forms/:id/fill`:
+
+1. **Thẻ Câu hỏi (Question Cards):**
+   - Nền trắng tinh khiết (`bg-white`), góc bo 16px (`rounded-2xl`), đường viền mờ `border-slate-200/90`.
+   - Khoảng đệm `p-5 sm:p-6`, hiệu ứng shadow nhẹ `shadow-xs`.
+   - Trạng thái có lỗi: Viền đỏ `border-rose-400 bg-rose-50/15 ring-2 ring-rose-400/20` kết hợp animation rung cảnh báo (`animate-shake`).
+2. **Thẻ Lựa chọn Cao cấp (Option & Checkbox Cards):**
+   - Chiều cao $\ge 48$px, vùng bấm chiếm trọn chiều ngang.
+   - Trạng thái chọn: Nền xanh dương dịu `bg-primary-50/40`, viền xanh đậm `border-primary-600`, vòng sáng `ring-1 ring-primary-500`, kèm biểu tượng Checkmark xác nhận.
+3. **Thanh Điều hướng Dưới chân Di động (Sticky Bottom Navigation Bar):**
+   - Nằm cố định ở đáy màn hình điện thoại (`sticky bottom-0 z-40`).
+   - Nền kính mờ `bg-white/95 backdrop-blur-md`, viền trên `border-t border-slate-200/90`, bóng đổ nổi `shadow-lg`.
+   - Đảm bảo vùng ngón tay cái dễ dàng bấm các nút "Quay lại", "Lưu nháp", "Tiếp tục".
+4. **Thanh Tiến độ Thông minh (Dynamic Progress):**
+   - Thanh trượt đồ họa gradient `from-primary-600 via-indigo-600 to-emerald-500`.
+   - Tự động trừ các câu hỏi bị ẩn bởi Skip Logic ra khỏi mẫu số để tiến độ phản ánh đúng 100% khi điền xong.
+5. **Thẻ Định vị GPS & Thước đo Sai số:**
+   - 4 ô thông số: Vĩ độ (Lat), Kinh độ (Lng), Độ chính xác ($\pm$m), Chất lượng vệ tinh (Xuất sắc $\le 5$m, Tốt $5-15$m, Cần cải thiện $>15$m).
+6. **Màn hình Thành công Chuẩn SaaS:**
+   - Nút sao chép mã UUID 1-click, định dạng ngày giờ gửi chi tiết, các nút hành động tiếp theo.
