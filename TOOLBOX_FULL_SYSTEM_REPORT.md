@@ -621,3 +621,109 @@ Munashi Toolbox đã vượt qua giai đoạn frontend prototype thuần túy: h
 Tuy vậy, sản phẩm chưa phải phần mềm khảo sát production. Chuỗi giá trị cốt lõi “deploy form -> thu thập submission/media -> offline sync -> lưu server -> report/map/export” chưa tồn tại end-to-end. Submissions, media, OpenRosa, reports, exports, webhooks và AI vẫn mock hoặc chưa triển khai. Khả năng Kobo chỉ dừng ở giao diện và một tập con biểu thức; chưa có XForm/Enketo/OpenRosa/KoboCollect/API v2 compatibility.
 
 Bước đúng tiếp theo không phải làm thêm UI. Cần hoàn thiện ba phần đang dở: Security, Org/Project RBAC, và Form Asset/Versioning kèm PoC engine chuẩn. Sau khi ba nền tảng này có backend tests và real E2E, ưu tiên tuyệt đối phải chuyển sang Submission/Media/Offline để Munashi có thể thu thập và lưu dữ liệu thực tế.
+
+---
+
+# POST-AUDIT DEVELOPMENT — BATCH 01
+
+## 1. Thông tin thực hiện
+
+- Ngày: 01/11/2026.
+- HEAD khi bắt đầu: `b0f3844`.
+- Có hai commit đồng thời xuất hiện trong quá trình triển khai và được bảo toàn: `8ddd6c3`, `e719b1c`.
+- HEAD code Batch 01 sau triển khai: `3ecc30f`.
+- Database backup trước migration: `%TEMP%\munashi-batch01-backup\db-before-batch01.sqlite3`.
+
+## 2. Công việc hoàn thành
+
+- Thêm pytest/pytest-django isolated test foundation, coverage và strict discovery.
+- Pin runtime đã kiểm chứng trong `requirements.txt` và `.python-version`.
+- Áp dụng migrations an toàn cho password-reset token và form checksum/version uniqueness.
+- Loại bỏ silent mock fallback của real Form API adapter.
+- Giảm OpenAPI từ 180 errors xuống 0 errors; còn 4 operation-ID collision warnings.
+
+## 3. Module 01 — Authentication & Security
+
+- Password reset dùng raw token ngẫu nhiên chỉ trả qua email development; database chỉ lưu SHA-256 digest.
+- Token có hạn 30 phút, dùng một lần, transaction-safe, chống replay và vô hiệu hóa token còn lại sau reset.
+- Forgot-password giữ generic response, không tiết lộ email tồn tại.
+- MFA login không cấp refresh/full session nếu chỉ có mật khẩu.
+- API token ownership/revoke được kiểm thử negative.
+- Production `DEBUG=false` bắt buộc có `SECRET_KEY`; JWT chỉ nhận Bearer header.
+- Refresh token frontend được chuyển khỏi LocalStorage sang memory-only storage. Đây là cải thiện chống XSS nhưng session recovery qua reload cần thiết kế HttpOnly cookie ở batch hardening tiếp theo.
+
+## 4. Module 02 — Organizations & Projects RBAC
+
+- Thêm project permission policy tập trung: owner, org admin, project admin/editor/enumerator/viewer.
+- Project queryset chỉ trả project nhìn thấy bởi owner, collaborator hoặc org member.
+- Detail/edit/delete/clone/trash/collaborator/ownership/form/deploy đều kiểm tra quyền trên object.
+- Cross-tenant read và form edit có negative tests.
+- Viewer chỉ đọc; editor/admin không được tự transfer ownership nếu không phải owner.
+- Audit log mặc định chỉ trả event của chính user; superuser mới xem toàn bộ.
+- Việc tạo project với organization ID không thuộc user không còn tin client; server chọn membership hợp lệ.
+
+Vẫn còn: Organization views cũ cần test sâu hơn cho last-owner protection, invitation cancellation/duplicate rules và concurrency. `User.organization_id` chưa được xóa vì cần migration dữ liệu riêng có kiểm chứng.
+
+## 5. Module 03 — Form Asset/Versioning & Form Engine PoC
+
+- Published snapshot lưu độc lập và giữ nguyên khi draft thay đổi.
+- Mỗi version có SHA-256 checksum canonical.
+- Unique constraint `(form_asset, version_tag)`; duplicate deploy trả HTTP 409.
+- Deploy chạy trong transaction; version history endpoint được bổ sung.
+- PoC pyxform 4.5.0 chuyển XLSForm tham chiếu sang XForm thành công.
+- Corpus PoC hiện bao phủ: text, integer/decimal, select one/multiple, required, constraint, relevant, calculation, `selected()`, AND, group, repeat, cascading/choice filter, multilingual, date/time, GPS và media.
+
+Quyết định kiến trúc sơ bộ: **Option C** — giữ custom renderer cho hành vi đã kiểm chứng, dùng pyxform tạo XForm canonical, và tích hợp XForms runtime chuẩn cho compatibility/offline path. Không mở rộng custom XPath evaluator trước reference tests. ODK Validate bị BLOCKED do thiếu Java; Enketo Validate bị BLOCKED do thiếu external validator package, nên chưa tuyên bố Kobo compatibility đầy đủ.
+
+## 6. Database changes
+
+- `munashi_password_reset_tokens`: user FK, unique hash, expiry, consumed timestamp.
+- `munashi_form_asset_versions.schema_checksum`.
+- Unique form/version-tag constraint.
+- Migration `authentication.0002` và `projects.0002` áp dụng thành công; không reset/xóa dữ liệu.
+
+## 7. API changes
+
+- Secure implementation cho `POST /api/v1/auth/forgot-password/` và `/reset-password/`.
+- `GET /api/v1/projects/{id}/form/versions/`.
+- Object-level authorization áp dụng cho toàn bộ Project/Form routes hiện có.
+- OpenAPI generation: 0 errors, còn 4 warnings do operation-ID collisions.
+
+## 8. Frontend integration
+
+- Refresh token không còn nằm trong LocalStorage.
+- Real Form adapter không fallback ngầm sang mock khi API lỗi.
+- Mock mode vẫn giữ nguyên qua `VITE_USE_MOCK=true`.
+- Frontend production build pass; bundle chính khoảng 2.0 MB và cần code splitting ở batch tối ưu sau.
+
+## 9. Test results
+
+| Nhóm | Kết quả | Phân loại |
+|---|---:|---|
+| Backend pytest | 16/16 pass | isolated API/DB/security/permission/compatibility |
+| Coverage | 64% tổng backend apps | coverage baseline |
+| Django check | pass | backend configuration |
+| Migration check/plan | no drift/no pending | database |
+| OpenAPI validate | 0 errors, 4 warnings | contract |
+| Frontend build | pass | TypeScript/Vite regression |
+| Frontend lint | pass with existing warnings | quality debt |
+| PostgreSQL/PostGIS | BLOCKED | Docker daemon unavailable |
+| ODK Validate | BLOCKED | Java missing |
+| Enketo Validate | BLOCKED | external validator missing |
+
+## 10. Security findings
+
+Đã xử lý: insecure reset flow, token replay, unauthenticated object-ID trust ở Project/Form, cross-tenant Project access, audit visibility, production secret fallback, refresh token LocalStorage và silent mock fallback.
+
+Chưa đóng hoàn toàn: HttpOnly refresh-cookie/CSRF lifecycle, brute-force login throttle chuyên biệt, last-owner protection ở Organization, concurrent ownership transfer, API-token authentication backend, invitation email/cancellation rules và full OpenAPI request/response schemas.
+
+## 11. Acceptance status
+
+- Module 01: **PARTIAL ACCEPTANCE** — reset/MFA boundary/token ownership tests pass; cookie session recovery và dedicated rate-limit/security E2E còn lại.
+- Module 02: **PARTIAL ACCEPTANCE** — project tenant isolation pass; Organization invitation/last-owner/concurrency chưa hoàn thiện.
+- Module 03: **PoC ACCEPTED WITH BLOCKERS** — immutable snapshots/checksum/pyxform conversion pass; Java/Enketo validation và frontend import endpoint còn thiếu.
+- Batch 01 tổng thể: **PARTIAL, không production-ready**. Không còn lỗi Critical đã biết trong phần reset/project isolation vừa sửa, nhưng còn High trong Organization edge cases/session architecture.
+
+## 12. Next Batch recommendation
+
+Chưa tự động bắt đầu Batch 02. Trước Real Survey Data Pipeline cần một hardening increment ngắn để hoàn thiện HttpOnly refresh flow, Organization last-owner/invitation rules, OpenAPI operation IDs và validators ngoài. Sau đó Batch 02 gồm Submission Backend/API, Repeat/Revisions/Media và real Field Collection theo luồng `Deploy -> Fill -> Submit -> DB -> View`.
