@@ -14,12 +14,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 sys.path.insert(0, str(BASE_DIR / 'apps'))
 
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY', 
-    'django-insecure-munashi-toolbox-production-grade-secret-key-2026-secure-hash'
-)
+# Debug setting: default to True unless explicitly set to False/0 (safeguards against system-wide DEBUG=release vars)
+django_debug_env = os.environ.get('DJANGO_DEBUG') or os.environ.get('DEBUG')
+if django_debug_env and django_debug_env.lower() in ('false', '0', 'no', 'off'):
+    DEBUG = False
+else:
+    DEBUG = True
 
-DEBUG = os.environ.get('DEBUG', 'True').lower() in ('true', '1', 'yes')
+SECRET_KEY = os.environ.get('SECRET_KEY') or 'django-insecure-munashi-toolbox-dev-secret-key-change-in-prod'
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1,0.0.0.0').split(',')
 
@@ -171,7 +173,7 @@ SIMPLE_JWT = {
     'UPDATE_LAST_LOGIN': True,
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': SECRET_KEY,
-    'AUTH_HEADER_TYPES': ('Bearer', 'JWT'),
+    'AUTH_HEADER_TYPES': ('Bearer',),
     'USER_ID_FIELD': 'id',
     'USER_ID_CLAIM': 'user_id',
 }
@@ -200,3 +202,7 @@ CORS_ALLOW_HEADERS = [
     'x-requested-with',
     'x-organization-id',
 ]
+
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://127.0.0.1:5173')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@munashi.local')
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
