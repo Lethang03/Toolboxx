@@ -118,3 +118,4 @@ Kịch bản kiểm thử: `frontend/tests/free_map_migration_test.mjs`
 ## 6. KẾT LUẬN
 
 Việc di chuyển sang **OpenFreeMap + MapLibre GL JS** đã giải quyết dứt điểm vấn đề watermark của CARTO, chấm dứt tình trạng chồng lấn popup, và mang lại trải nghiệm bản đồ vector mượt mà, chuyên nghiệp với chi phí vận hành bản quyền **0 VNĐ/tháng**.
+

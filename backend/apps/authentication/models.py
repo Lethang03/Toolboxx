@@ -1,4 +1,6 @@
 import uuid
+import hashlib
+import secrets
 from django.db import models
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 from django.utils import timezone
@@ -8,6 +10,9 @@ def generate_user_id():
 
 def generate_token_id():
     return f"tok-{uuid.uuid4().hex[:12]}"
+
+def generate_reset_id():
+    return f"rst-{uuid.uuid4().hex[:12]}"
 
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
@@ -92,4 +97,36 @@ class ApiToken(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.token_prefix}...)"
+
+class PasswordResetToken(models.Model):
+    """One-time reset credential. Only the SHA-256 digest is persisted."""
+    id = models.CharField(max_length=64, primary_key=True, default=generate_reset_id)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='password_reset_tokens')
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'munashi_password_reset_tokens'
+        ordering = ['-created_at']
+
+    @classmethod
+    def issue(cls, user, lifetime_minutes=30):
+        raw = secrets.token_urlsafe(32)
+        record = cls.objects.create(
+            user=user,
+            token_hash=hashlib.sha256(raw.encode()).hexdigest(),
+            expires_at=timezone.now() + timezone.timedelta(minutes=lifetime_minutes),
+        )
+        return raw, record
+
+    @classmethod
+    def find_valid(cls, raw_token):
+        if not raw_token:
+            return None
+        digest = hashlib.sha256(raw_token.encode()).hexdigest()
+        return cls.objects.select_for_update().filter(
+            token_hash=digest, consumed_at__isnull=True, expires_at__gt=timezone.now()
+        ).first()
 

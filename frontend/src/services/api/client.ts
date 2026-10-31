@@ -3,6 +3,7 @@
 // ==============================================================================
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+let refreshToken: string | null = null;
 
 export class ApiError extends Error {
   status: number;
@@ -17,6 +18,8 @@ export class ApiError extends Error {
 }
 
 export const apiClient = {
+  setRefreshToken(token: string | null): void { refreshToken = token; },
+  getRefreshToken(): string | null { return refreshToken; },
   getToken(): string | null {
     return localStorage.getItem('munashi_token');
   },
@@ -27,6 +30,7 @@ export const apiClient = {
 
   removeToken(): void {
     localStorage.removeItem('munashi_token');
+    refreshToken = null;
   },
 
   async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {

@@ -35,7 +35,7 @@ export class ApiAuthService implements IAuthService {
 
     apiClient.setToken(response.token);
     if (response.refresh) {
-      localStorage.setItem('munashi_refresh_token', response.refresh);
+      apiClient.setRefreshToken(response.refresh);
     }
     return { user: response.user, token: response.token };
   }
@@ -48,19 +48,18 @@ export class ApiAuthService implements IAuthService {
     });
 
     apiClient.setToken(response.token);
-    localStorage.setItem('munashi_refresh_token', response.refresh);
+    apiClient.setRefreshToken(response.refresh);
     return response.user;
   }
 
   async logout(): Promise<void> {
-    const refresh = localStorage.getItem('munashi_refresh_token');
+    const refresh = apiClient.getRefreshToken();
     try {
       await apiClient.post('/auth/logout/', { refresh });
     } catch (err) {
       // Ignored during logout
     } finally {
       apiClient.removeToken();
-      localStorage.removeItem('munashi_refresh_token');
       localStorage.removeItem('munashi_current_org_id');
     }
   }

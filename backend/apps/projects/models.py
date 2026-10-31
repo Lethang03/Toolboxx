@@ -1,4 +1,6 @@
 import uuid
+import hashlib
+import json
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
@@ -135,6 +137,7 @@ class FormAssetVersion(models.Model):
     form_asset = models.ForeignKey(FormAsset, on_delete=models.CASCADE, related_name='versions')
     version_tag = models.CharField(max_length=32)
     schema_snapshot = models.JSONField(default=dict)
+    schema_checksum = models.CharField(max_length=64, db_index=True, editable=False, default='')
     notes = models.TextField(blank=True, default='')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -142,6 +145,14 @@ class FormAssetVersion(models.Model):
     class Meta:
         db_table = 'munashi_form_asset_versions'
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['form_asset', 'version_tag'], name='unique_form_version_tag')
+        ]
+
+    def save(self, *args, **kwargs):
+        canonical = json.dumps(self.schema_snapshot, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+        self.schema_checksum = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.form_asset.title} - {self.version_tag}"

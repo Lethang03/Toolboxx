@@ -74,3 +74,4 @@ Kiến trúc bản đồ OpenFreeMap + MapLibre GL JS mang lại cho Munashi Too
 1. **Độc lập tài chính 100%:** Chi phí $0 trọn đời.
 2. **Loại bỏ triệt để rủi ro bản quyền:** Không còn tình trạng watermark bất ngờ như CARTO.
 3. **Khả năng mở rộng không giới hạn:** Dễ dàng tự host nội bộ khi dự án mở rộng quy mô toàn quốc.
+

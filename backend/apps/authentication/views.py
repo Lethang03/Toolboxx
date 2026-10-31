@@ -1,11 +1,14 @@
 from django.contrib.auth import authenticate
 from django.utils import timezone
+from django.db import transaction
+from django.core.mail import send_mail
+from django.conf import settings
 from rest_framework import status, views, permissions
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 
-from .models import User, ApiToken
+from .models import User, ApiToken, PasswordResetToken
 from .serializers import (
     UserSerializer, RegisterSerializer, LoginSerializer, 
     ChangePasswordSerializer, ProfileUpdateSerializer, ApiTokenSerializer
@@ -198,6 +201,11 @@ class ForgotPasswordView(views.APIView):
 
     def post(self, request):
         email = request.data.get('email', '').strip().lower()
+        user = User.objects.filter(email=email, is_active=True).first()
+        if user:
+            raw_token, _ = PasswordResetToken.issue(user)
+            reset_url = f"{settings.FRONTEND_URL}/reset-password?token={raw_token}"
+            send_mail('Munashi password reset', f'Use this one-time link within 30 minutes: {reset_url}', settings.DEFAULT_FROM_EMAIL, [user.email])
         # Always return success to prevent user enumeration
         return Response({
             'message': 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.'
@@ -304,6 +312,26 @@ class ApiTokenListCreateView(views.APIView):
         )
 
         return Response(ApiTokenSerializer(token_obj).data, status=status.HTTP_201_CREATED)
+
+class SecureResetPasswordView(views.APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        raw_token = request.data.get('token', '')
+        password = request.data.get('password', '') or request.data.get('newPassword', '')
+        if not raw_token or len(password) < 8:
+            return Response({'error': 'Invalid token or password.'}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            reset = PasswordResetToken.find_valid(raw_token)
+            if not reset:
+                return Response({'error': 'Reset token is invalid, expired, or already used.'}, status=status.HTTP_400_BAD_REQUEST)
+            reset.user.set_password(password)
+            reset.user.save(update_fields=['password'])
+            reset.consumed_at = timezone.now()
+            reset.save(update_fields=['consumed_at'])
+            PasswordResetToken.objects.filter(user=reset.user, consumed_at__isnull=True).exclude(pk=reset.pk).update(consumed_at=timezone.now())
+            AuditEvent.log(user=reset.user, action='PASSWORD_RESET', resource_type='User', resource_id=reset.user_id, request=request)
+        return Response({'message': 'Password reset completed.'})
 
 class ApiTokenDeleteView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]

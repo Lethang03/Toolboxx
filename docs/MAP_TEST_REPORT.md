@@ -79,3 +79,4 @@
 ## 4. KẾT LUẬN NGHIỆM THU
 
 Bộ kiểm thử tự động xác nhận toàn bộ các yêu cầu của đợt chuyển đổi bản đồ nền đã đạt chất lượng sản xuất (Production-ready). Hệ thống hoạt động ổn định, loại bỏ hoàn toàn watermark, giải quyết triệt để lỗi chồng lấn popup và sẵn sàng bàn giao cho người dùng thực địa.
+

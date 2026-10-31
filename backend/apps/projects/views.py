@@ -1,6 +1,7 @@
 import uuid
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.db import transaction, IntegrityError
 from rest_framework import views, status, permissions
 from rest_framework.response import Response
 
@@ -15,12 +16,13 @@ from .serializers import (
 from apps.organizations.models import Organization, OrganizationMember
 from apps.authentication.models import User
 from apps.audit.models import AuditEvent
+from .permissions import require_project_access, projects_visible_to
 
 class ProjectListCreateView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        queryset = Project.objects.filter(is_trashed=False)
+        queryset = projects_visible_to(request.user).filter(is_trashed=False)
 
         org_id = request.query_params.get('orgId') or request.query_params.get('organization_id')
         if org_id:
@@ -52,7 +54,7 @@ class ProjectListCreateView(views.APIView):
         # Fallback to user's first organization if none provided or invalid
         org = None
         if org_id:
-            org = Organization.objects.filter(id=org_id).first()
+            org = Organization.objects.filter(id=org_id, members__user=request.user).first()
         if not org:
             first_member = OrganizationMember.objects.filter(user=request.user).first()
             if first_member:
@@ -115,11 +117,11 @@ class ProjectDetailView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         return Response(ProjectSerializer(project).data)
 
     def put(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'edit')
         serializer = ProjectSerializer(project, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -137,7 +139,7 @@ class ProjectDetailView(views.APIView):
         return Response(serializer.data)
 
     def delete(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'manage')
         permanent = request.query_params.get('permanent') == 'true'
 
         if permanent:
@@ -165,7 +167,7 @@ class ProjectCloneView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
-        original = get_object_or_404(Project, id=pk)
+        original = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         new_title = request.data.get('newTitle') or f"{original.title} (Bản sao)"
 
         cloned_project = Project.objects.create(
@@ -201,11 +203,11 @@ class ProjectTrashListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        trashed = Project.objects.filter(is_trashed=True)
+        trashed = projects_visible_to(request.user).filter(is_trashed=True)
         return Response(ProjectSerializer(trashed, many=True).data)
 
     def post(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'manage')
         action = request.data.get('action') # 'restore' | 'delete'
 
         if action == 'restore':
@@ -234,12 +236,12 @@ class ProjectCollaboratorsView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         collabs = ProjectCollaborator.objects.filter(project=project).select_related('user')
         return Response(ProjectCollaboratorSerializer(collabs, many=True).data)
 
     def post(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'manage')
         email = request.data.get('email', '').strip().lower()
         role = request.data.get('role', 'editor')
         row_level = request.data.get('rowLevel', False)
@@ -270,7 +272,8 @@ class ProjectCollaboratorDetailView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def put(self, request, pk, collab_id):
-        collab = get_object_or_404(ProjectCollaborator, id=collab_id, project_id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'manage')
+        collab = get_object_or_404(ProjectCollaborator, id=collab_id, project=project)
         if 'role' in request.data:
             collab.role = request.data['role']
         if 'rowLevel' in request.data:
@@ -279,7 +282,8 @@ class ProjectCollaboratorDetailView(views.APIView):
         return Response(ProjectCollaboratorSerializer(collab).data)
 
     def delete(self, request, pk, collab_id):
-        collab = get_object_or_404(ProjectCollaborator, id=collab_id, project_id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'manage')
+        collab = get_object_or_404(ProjectCollaborator, id=collab_id, project=project)
         collab_name = collab.user.email
         collab.delete()
 
@@ -298,12 +302,12 @@ class ProjectOwnershipTransferView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         records = OwnershipTransferRecord.objects.filter(project=project).select_related('previous_owner', 'new_owner')
         return Response(OwnershipTransferSerializer(records, many=True).data)
 
     def post(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'owner')
         new_owner_id = request.data.get('newOwnerId')
         reason = request.data.get('reason', '')
 
@@ -335,7 +339,7 @@ class FormSchemaView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         form_asset, _ = FormAsset.objects.get_or_create(
             project=project,
             defaults={'title': f"Biểu mẫu {project.title}", 'schema_data': {'questions': [], 'pages': []}}
@@ -353,7 +357,7 @@ class FormSchemaView(views.APIView):
         })
 
     def put(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'edit')
         form_asset, _ = FormAsset.objects.get_or_create(project=project)
 
         schema = request.data
@@ -392,13 +396,16 @@ class FormSchemaView(views.APIView):
 class FormDeployView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
-        project = get_object_or_404(Project, id=pk)
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'edit')
         form_asset, _ = FormAsset.objects.get_or_create(project=project)
 
         version_tag = request.data.get('versionTag') or f"v{float(form_asset.version.replace('v', '') or 1.0) + 0.1:.1f}"
         notes = request.data.get('notes', 'Triển khai biểu mẫu khảo sát thực địa')
 
+        if FormAssetVersion.objects.filter(form_asset=form_asset, version_tag=version_tag).exists():
+            return Response({'error': 'Version tag already exists.'}, status=status.HTTP_409_CONFLICT)
         form_asset.is_deployed = True
         form_asset.deployed_at = timezone.now()
         form_asset.deployed_version = version_tag
@@ -438,3 +445,11 @@ class FormDeployView(views.APIView):
             'questions': form_asset.schema_data.get('questions', []),
             'pages': form_asset.schema_data.get('pages', [])
         })
+
+class FormVersionListView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
+        form_asset = get_object_or_404(FormAsset, project=project)
+        return Response(FormAssetVersionSerializer(form_asset.versions.all(), many=True).data)
