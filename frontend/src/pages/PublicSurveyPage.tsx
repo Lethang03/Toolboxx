@@ -64,6 +64,17 @@ export const PublicSurveyPage: React.FC = () => {
     formService.getSchema(id).then((sc: FormSchema) => {
       setSchema(sc);
 
+      const getDefaultPreFill = (qList: Question[]) => {
+        const defaults: Record<string, any> = {};
+        if (qList.some(q => q.name === 'survey_date')) {
+          defaults.survey_date = new Date().toISOString().split('T')[0];
+        }
+        if (qList.some(q => q.name === 'surveyor_name')) {
+          defaults.surveyor_name = 'Nguyễn Văn An (Điều tra viên)';
+        }
+        return defaults;
+      };
+
       // Check if draft exists
       try {
         const savedDraft = localStorage.getItem(draftKey);
@@ -72,25 +83,13 @@ export const PublicSurveyPage: React.FC = () => {
           if (parsed && Object.keys(parsed.answers || {}).length > 0) {
             setDraftBanner({ timestamp: parsed.timestamp });
           } else {
-            // Default pre-fill
-            setAnswers({
-              survey_date: new Date().toISOString().split('T')[0],
-              surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
-            });
+            setAnswers(getDefaultPreFill(sc.questions));
           }
         } else {
-          // Default pre-fill
-          setAnswers({
-            survey_date: new Date().toISOString().split('T')[0],
-            surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
-          });
+          setAnswers(getDefaultPreFill(sc.questions));
         }
       } catch {
-        // Fallback pre-fill
-        setAnswers({
-          survey_date: new Date().toISOString().split('T')[0],
-          surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
-        });
+        setAnswers(getDefaultPreFill(sc.questions));
       }
     });
   }, [id, draftKey]);

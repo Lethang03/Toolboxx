@@ -47,7 +47,7 @@ export interface IFormService {
   updateQuestion(projectId: string, questionId: string, updates: Partial<Question>): Promise<Question>;
   deleteQuestion(projectId: string, questionId: string): Promise<void>;
   reorderQuestions(projectId: string, questionIds: string[]): Promise<void>;
-  deployForm(projectId: string, versionTag: string): Promise<FormSchema>;
+  deployForm(projectId: string, versionTag: string, notes?: string): Promise<FormSchema>;
   validateSchema(schema: FormSchema): Promise<{ valid: boolean; errors: string[] }>;
   importXlsform(projectId: string, file: File): Promise<{ success: boolean; questionCount: number; message: string }>;
 }

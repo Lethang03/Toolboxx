@@ -137,6 +137,15 @@ export interface Question {
   groupId?: string; // Parent group/repeat id
 }
 
+export interface FormVersionSnapshot {
+  version: string;
+  deployedAt: string;
+  deployedBy?: string;
+  questionCount: number;
+  notes?: string;
+  schemaSnapshot?: FormSchema;
+}
+
 export interface FormSchema {
   id: string;
   projectId: string;
@@ -148,6 +157,7 @@ export interface FormSchema {
   choiceLists: Record<string, ChoiceOption[]>;
   deployedAt?: string;
   updatedAt: string;
+  versionHistory?: FormVersionSnapshot[];
 }
 
 // ------------------------------------------------------------------------------

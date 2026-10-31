@@ -123,3 +123,4 @@ Khi một biểu mẫu chứa nhóm lặp (như `tree_samples` trong Form C):
 | **Nộp Phiếu Khảo sát** | `MockStore.saveSubmissions(...)` | `/api/v2/assets/{asset_uid}/data/` | `POST` | `Content-Type: application/json` |
 | **Tải Tệp Đính kèm** | `File API Blob handler` | `/api/v2/assets/{asset_uid}/data/{sub_id}/attachments/` | `POST` | `multipart/form-data` |
 | **Xác thực Phiếu (Review)** | `MockStore.saveSubmissions(...)` | `/api/v2/assets/{asset_uid}/data/{sub_id}/validation_status/` | `PATCH` | `Content-Type: application/json` |
+

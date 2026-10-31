@@ -62,3 +62,4 @@ Cơ chế xử lý gồm 4 bước:
 | **Hàm Chuỗi (String)** | `90% COMPATIBLE` | `string-length()`, `selected()`, `concat()` | `translate()` (Hiếm khi dùng trong XLSForm) |
 | **Hàm Số học (Number)** | `95% COMPATIBLE` | `+`, `-`, `*`, `/`, `round()`, `int()` | `sum()` trên mảng lặp đa cấp (được xử lý thông qua vòng lặp client) |
 | **Hàm Ngày tháng (Date)** | `95% COMPATIBLE` | `today()`, `now()`, so sánh ngày ISO | `decimal-date-time()` (Chuẩn hóa tự động về timestamp ISO) |
+

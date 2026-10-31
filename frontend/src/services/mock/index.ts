@@ -278,11 +278,34 @@ export const mockFormService: IFormService = {
     });
     await this.saveSchema(projectId, schema);
   },
-  async deployForm(projectId: string, versionTag: string): Promise<FormSchema> {
+  async deployForm(projectId: string, versionTag: string, notes?: string): Promise<FormSchema> {
     await delay(350);
     const schema = MockStore.getFormSchema(projectId);
+    const previousVersion = schema.version;
     schema.version = versionTag;
     schema.deployedAt = new Date().toISOString();
+    
+    // Maintain Version History Snapshots
+    if (!schema.versionHistory) {
+      schema.versionHistory = [
+        {
+          version: previousVersion,
+          deployedAt: schema.updatedAt || new Date().toISOString(),
+          deployedBy: 'Lê Đức Thắng (Admin)',
+          questionCount: schema.questions.length,
+          notes: 'Phiên bản ban đầu trước khi phát hành',
+        }
+      ];
+    }
+    schema.versionHistory.unshift({
+      version: versionTag,
+      deployedAt: schema.deployedAt,
+      deployedBy: 'Lê Đức Thắng (Admin)',
+      questionCount: schema.questions.length,
+      notes: notes || `Phát hành phiên bản ${versionTag}`,
+      schemaSnapshot: JSON.parse(JSON.stringify(schema)),
+    });
+
     await this.saveSchema(projectId, schema);
     await mockProjectService.updateProject(projectId, { status: 'deployed', formVersion: versionTag });
     await mockAuditService.logAction('DEPLOY_FORM', 'FormSchema', schema.id, { version: versionTag });
@@ -292,17 +315,65 @@ export const mockFormService: IFormService = {
     await delay(200);
     const errors: string[] = [];
     const names = new Set<string>();
+    let beginGroupCount = 0;
+    let endGroupCount = 0;
+    let beginRepeatCount = 0;
+    let endRepeatCount = 0;
+
     for (const q of schema.questions) {
-      if (!q.name.trim()) errors.push(`Câu hỏi #${q.order} chưa có mã định danh (name)`);
-      if (names.has(q.name)) errors.push(`Trùng lặp mã định danh: "${q.name}"`);
-      names.add(q.name);
-      if (!q.label.vi?.trim()) errors.push(`Câu hỏi "${q.name}" chưa có nhãn tiếng Việt`);
-      if (q.type === 'select_one' || q.type === 'select_multiple') {
-        if (!q.choiceListName || !schema.choiceLists[q.choiceListName]) {
-          errors.push(`Câu hỏi "${q.name}" chưa được gán danh mục lựa chọn hợp lệ`);
+      // 1. Tên định danh XML
+      if (!q.name || !q.name.trim()) {
+        errors.push(`Câu hỏi #${q.order}: Thiếu mã định danh XML (name).`);
+      } else {
+        const trimmedName = q.name.trim();
+        if (names.has(trimmedName)) {
+          errors.push(`Trùng lặp mã định danh: "${trimmedName}". Mỗi câu hỏi phải có mã duy nhất.`);
+        }
+        names.add(trimmedName);
+
+        // KoboToolbox XML Name rule: bắt đầu bằng chữ cái hoặc gạch dưới, không chứa khoảng trắng hoặc ký tự đặc biệt
+        if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(trimmedName)) {
+          errors.push(`Mã định danh "${trimmedName}" không hợp lệ: Chỉ được dùng chữ cái, số và dấu gạch dưới, không có khoảng trắng.`);
         }
       }
+
+      // 2. Nhãn câu hỏi (Label)
+      if (!q.label?.vi?.trim() && !q.label?.en?.trim()) {
+        errors.push(`Câu hỏi "${q.name || '#' + q.order}": Chưa có nhãn nội dung câu hỏi.`);
+      }
+
+      // 3. Choice lists cho select_one & select_multiple
+      if (q.type === 'select_one' || q.type === 'select_multiple') {
+        if (!q.choiceListName || !schema.choiceLists[q.choiceListName]) {
+          errors.push(`Câu hỏi "${q.name}": Chưa liên kết danh mục lựa chọn (choice list).`);
+        } else {
+          const opts = schema.choiceLists[q.choiceListName];
+          if (!opts || opts.length === 0) {
+            errors.push(`Câu hỏi "${q.name}": Danh mục "${q.choiceListName}" không có bất kỳ lựa chọn nào.`);
+          }
+        }
+      }
+
+      // 4. Nhóm câu hỏi begin/end
+      if (q.type === 'begin_group') beginGroupCount++;
+      if (q.type === 'end_group') endGroupCount++;
+      if (q.type === 'begin_repeat') beginRepeatCount++;
+      if (q.type === 'end_repeat') endRepeatCount++;
+
+      // 5. Câu hỏi tính toán (Calculate)
+      if (q.type === 'calculate' && (!q.calculation || !q.calculation.trim())) {
+        errors.push(`Câu hỏi tính toán "${q.name}": Chưa thiết lập công thức tính (calculation).`);
+      }
     }
+
+    if (beginGroupCount !== endGroupCount) {
+      errors.push(`Lỗi cấu trúc nhóm: Có ${beginGroupCount} 'begin_group' nhưng có ${endGroupCount} 'end_group'.`);
+    }
+
+    if (beginRepeatCount !== endRepeatCount) {
+      errors.push(`Lỗi cấu trúc nhóm lặp: Có ${beginRepeatCount} 'begin_repeat' nhưng có ${endRepeatCount} 'end_repeat'.`);
+    }
+
     return { valid: errors.length === 0, errors };
   },
   async importXlsform(projectId: string, file: File): Promise<{ success: boolean; questionCount: number; message: string }> {

@@ -107,3 +107,4 @@ Sau khi Codex hoàn tất Backend, quy trình kiểm thử liên kết (Integrat
 2. **Xác minh Dynamic Logic:** Thay đổi các trường điều kiện, Skip Logic và Calculation hoạt động trơn tru trên máy khách.
 3. **Xác minh Nộp Phiếu:** Nhấn gửi phiếu, Backend phản hồi `201 Created` kèm UUID. Bản ghi xuất hiện trong danh sách Quản lý Dữ liệu (`/projects/proj-1/data`).
 4. **Xác minh Bản đồ GIS:** Điểm khảo sát mới xuất hiện trên bản đồ Leaflet (`/projects/proj-1/map`) với tọa độ chính xác.
+

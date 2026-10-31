@@ -15,7 +15,7 @@ interface QuestionRendererProps {
   value: any;
   onChange: (value: any) => void;
   error?: string;
-  displayLang?: 'vi' | 'en';
+  displayLang?: string;
   location?: { latitude: number; longitude: number; altitude?: number; accuracy: number } | null;
   onCaptureGps?: () => void;
   isLocating?: boolean;
@@ -58,8 +58,8 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
 
-  const label = displayLang === 'en' && question.label.en ? question.label.en : question.label.vi;
-  const hint = displayLang === 'en' && question.hint?.en ? question.hint.en : question.hint?.vi;
+  const label = question.label[displayLang] || question.label.vi || question.label.en || question.name;
+  const hint = question.hint?.[displayLang] || question.hint?.vi || question.hint?.en;
   const hasError = !!error;
 
   // Filter choices dynamically if question has a choiceFilter

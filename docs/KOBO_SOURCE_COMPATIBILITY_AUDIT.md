@@ -98,3 +98,4 @@ Engine này thực thi trực tiếp các định dạng biểu mẫu JSON chu�
 | **Form C (Forestry)** | Đạt 100% | `KOBO COMPATIBLE` | Datetime, compound constraint, repeat group, note, multi-skip |
 | **Regression Suite** | Đạt 100% | `CUSTOM EXTENSION` | 29/29 kịch bản UI/UX & Responsive |
 | **Console Errors** | 0 lỗi | `KOBO NATIVE` | Giám sát sạch trên trình duyệt Chrome/Chromium |
+
