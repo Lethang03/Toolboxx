@@ -1,0 +1,92 @@
+services:
+  munashi-db:
+    image: postgis/postgis:16-3.4
+    container_name: munashi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-munashi_db}
+      POSTGRES_USER: ${POSTGRES_USER:-munashi_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-munashi_secure_pass_2026}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-munashi_user} -d ${POSTGRES_DB:-munashi_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  munashi-redis:
+    image: redis:7-alpine
+    container_name: munashi-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  munashi-backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-backend
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-db:
+        condition: service_healthy
+      munashi-redis:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+      - media_data:/app/media
+      - static_data:/app/static
+    ports:
+      - "8000:8000"
+    command: python manage.py runserver 0.0.0.0:8000
+
+  munashi-worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-celery-worker
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-backend:
+        condition: service_started
+      munashi-redis:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+      - media_data:/app/media
+    command: celery -A config worker --loglevel=info -c 4
+
+  munashi-beat:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-celery-beat
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-redis:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+    command: celery -A config beat --loglevel=info
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:
+  static_data:
