@@ -7,7 +7,8 @@
 import { 
   mockAuthService, mockOrgService, mockProjectService, mockFormService, 
   mockSubmissionService, mockReportService, mockWebhookService, 
-  mockAiService, mockAuditService, mockAdminService 
+  mockAiService, mockAuditService, mockAdminService,
+  mockLibraryService, mockAttachmentService
 } from './mock';
 
 export const authService = mockAuthService;
@@ -20,6 +21,8 @@ export const webhookService = mockWebhookService;
 export const aiService = mockAiService;
 export const auditService = mockAuditService;
 export const adminService = mockAdminService;
+export const libraryService = mockLibraryService;
+export const attachmentService = mockAttachmentService;
 
 export * from './types';
 

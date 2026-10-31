@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { Project, FormSchema, Question, QuestionType, ChoiceOption, FormVersionSnapshot } from '../../types';
-import { formService } from '../../services';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Project, FormSchema, Question, QuestionType, ChoiceOption, FormVersionSnapshot, LibraryQuestionBlock } from '../../types';
+import { formService, libraryService } from '../../services';
 import { useToast } from '../../context/ToastContext';
 import { QuestionRenderer } from '../survey/QuestionRenderer';
 import { 
@@ -43,8 +43,21 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
   const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
   const [isXlsformModalOpen, setIsXlsformModalOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isLibraryDrawerOpen, setIsLibraryDrawerOpen] = useState(false);
   const [isAddLangModalOpen, setIsAddLangModalOpen] = useState(false);
+
+  // XLSForm Import / Export state
+  const [importMode, setImportMode] = useState<'replace' | 'append'>('replace');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importSampleData, setImportSampleData] = useState<string>('');
+  const [isImporting, setIsImporting] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'xlsx' | 'xml' | 'json'>('xlsx');
+  const [libraryBlocks, setLibraryBlocks] = useState<LibraryQuestionBlock[]>([]);
+
+  useEffect(() => {
+    libraryService.getBlocks().then(setLibraryBlocks).catch(() => {});
+  }, []);
 
   // Canvas & Preview state
   const [displayLang, setDisplayLang] = useState<'vi' | 'en' | string>('vi');
@@ -531,6 +544,62 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
     success('Đã chèn khối câu hỏi từ thư viện', `Đã thêm ${newItems.length} câu hỏi chuẩn.`);
   };
 
+  const handleInsertAnyLibraryBlock = async (block: LibraryQuestionBlock) => {
+    const baseOrder = questions.length + 1;
+    const clonedQuestions: Question[] = block.questions.map((q, idx) => ({
+      ...q,
+      id: `q-lib-${Date.now()}-${idx + 1}`,
+      order: baseOrder + idx,
+    }));
+    const mergedChoices = { ...choiceLists, ...(block.choiceLists || {}) };
+    await syncSchemaUpdate([...questions, ...clonedQuestions], mergedChoices);
+    setIsLibraryDrawerOpen(false);
+    success('Đã chèn khối câu hỏi từ thư viện', `${block.title} (${block.questionCount} câu)`);
+  };
+
+  const handleConfirmImportXlsform = async () => {
+    setIsImporting(true);
+    try {
+      const payload = importFile || importSampleData;
+      if (!payload) {
+        error('Vui lòng chọn tệp XLSForm hoặc tải lên tệp bảng tính hợp lệ');
+        setIsImporting(false);
+        return;
+      }
+      const res = await formService.importXlsform(project.id, payload, importMode);
+      if (res.valid) {
+        const reloaded = await formService.getSchema(project.id);
+        setQuestions(reloaded.questions);
+        setChoiceLists(reloaded.choiceLists || {});
+        onSchemaUpdated(reloaded);
+        setIsXlsformModalOpen(false);
+        setImportFile(null);
+        setImportSampleData('');
+        success('Nhập XLSForm thành công!', `Đã nạp ${res.questionCount} câu hỏi (${importMode === 'replace' ? 'Ghi đè' : 'Nối tiếp'}).`);
+      } else {
+        error('Lỗi cấu trúc tệp XLSForm', res.errors.join('; '));
+      }
+    } catch (e: any) {
+      error('Lỗi khi nhập tệp', e.message);
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const handleExecuteExportXlsform = async () => {
+    try {
+      const res = await formService.exportXlsform(project.id, exportFormat);
+      const a = document.createElement('a');
+      a.href = res.downloadUrl;
+      a.download = res.fileName;
+      a.click();
+      setIsExportModalOpen(false);
+      success('Xuất biểu mẫu thành công', res.fileName);
+    } catch {
+      error('Lỗi khi xuất tệp XLSForm');
+    }
+  };
+
   const handleAddLanguage = () => {
     if (!newLangCode.trim()) return;
     const code = newLangCode.trim().toLowerCase();
@@ -607,6 +676,24 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
             leftIcon={<History className="w-4 h-4 text-slate-600" />}
           >
             Lịch sử phiên bản
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsXlsformModalOpen(true)}
+            leftIcon={<Upload className="w-4 h-4 text-sky-600" />}
+          >
+            Nhập XLSForm
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsExportModalOpen(true)}
+            leftIcon={<Download className="w-4 h-4 text-indigo-600" />}
+          >
+            Xuất XLSForm
           </Button>
         </div>
 
@@ -1742,6 +1829,28 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
               Chèn khối Lâm nghiệp vào biểu mẫu
             </Button>
           </Card>
+
+          {/* Dynamic Blocks from Library Service */}
+          {libraryBlocks.filter(b => !['block-gps', 'block-consent', 'block-wash', 'block-forestry'].includes(b.id)).map(b => (
+            <Card key={b.id} className="space-y-2 hover:border-primary-400 transition cursor-pointer">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                  <span className="p-1.5 bg-sky-50 text-sky-600 rounded">📚</span>
+                  {b.title}
+                </span>
+                <Badge variant="neutral">{b.questionCount} câu</Badge>
+              </div>
+              <p className="text-slate-500 text-[11px]">{b.description}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full mt-2"
+                onClick={() => handleInsertAnyLibraryBlock(b)}
+              >
+                Chèn khối {b.title} vào biểu mẫu
+              </Button>
+            </Card>
+          ))}
         </div>
       </Drawer>
 
@@ -1830,6 +1939,180 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
             </Button>
             <Button variant="primary" onClick={handleAddLanguage}>
               Thêm ngôn ngữ
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ============================================================================== */}
+      {/* MODAL 6: NHẬP BIỂU MẪU XLSFORM (IMPORT XLSFORM MODAL)                           */}
+      {/* ============================================================================== */}
+      <Modal
+        isOpen={isXlsformModalOpen}
+        onClose={() => setIsXlsformModalOpen(false)}
+        title="Nhập Biểu mẫu Khảo sát từ XLSForm"
+        description="Nạp biểu mẫu từ file Excel (.xlsx), CSV (.csv) hoặc JSON schema chuẩn KoboToolbox / OpenRosa"
+        maxWidth="xl"
+      >
+        <div className="space-y-4 text-xs">
+          {/* File Upload Drop Zone */}
+          <div className="border-2 border-dashed border-slate-300 hover:border-primary-500 rounded-2xl p-6 text-center bg-slate-50/50 transition">
+            <Upload className="w-8 h-8 text-primary-600 mx-auto mb-2" />
+            <div className="font-bold text-slate-800 text-sm">Chọn tệp XLSForm (.xlsx, .xls, .csv, .json)</div>
+            <p className="text-slate-500 text-[11px] mt-1">
+              Hỗ trợ đầy đủ các sheet: survey, choices, settings
+            </p>
+            <input
+              type="file"
+              id="xlsform-file-input"
+              accept=".xlsx,.xls,.csv,.json"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setImportFile(file);
+                }
+              }}
+              className="mt-3 text-xs block mx-auto file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100"
+            />
+            {importFile && (
+              <div className="mt-2 text-emerald-700 font-semibold flex items-center justify-center gap-1">
+                <CheckCircle2 className="w-4 h-4" /> Đã chọn tệp: {importFile.name} ({(importFile.size / 1024).toFixed(1)} KB)
+              </div>
+            )}
+          </div>
+
+          {/* Quick template load options */}
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+            <span className="text-slate-600 font-medium">Hoặc dùng nhanh dữ liệu mẫu:</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const sampleCsv = `type,name,label,hint,required,relevant,constraint
+text,respondent_id,Mã định danh đối tượng khảo sát,Nhập mã 6 chữ số,yes,,
+select_one yes_no,participated_before,Từng tham gia dự án trước đây chưa?,Chọn Có hoặc Không,yes,,
+decimal,monthly_income,Thu nhập bình quân hộ (triệu VNĐ),,no,,. >= 0
+geopoint,survey_gps,Tọa độ GPS điểm khảo sát,,yes,,`;
+                setImportSampleData(sampleCsv);
+                success('Đã nạp mẫu XLSForm chuẩn vào bộ nhớ đệm');
+              }}
+              className="text-xs"
+            >
+              Nạp XLSForm Mẫu
+            </Button>
+          </div>
+
+          {importSampleData && (
+            <div className="bg-slate-900 text-slate-100 p-3 rounded-xl font-mono text-[11px] max-h-32 overflow-y-auto">
+              <span className="text-slate-400 block mb-1 text-[10px]">Dữ liệu mẫu nạp sẵn:</span>
+              <pre>{importSampleData}</pre>
+            </div>
+          )}
+
+          {/* Import Mode Options */}
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1.5">Chế độ Nhập vào Biểu mẫu:</label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={`p-3 rounded-xl border cursor-pointer transition flex items-center gap-2.5 ${
+                importMode === 'replace' ? 'border-primary-500 bg-primary-50/50' : 'border-slate-200'
+              }`}>
+                <input
+                  type="radio"
+                  name="importMode"
+                  value="replace"
+                  checked={importMode === 'replace'}
+                  onChange={() => setImportMode('replace')}
+                  className="text-primary-600"
+                />
+                <div>
+                  <div className="font-bold text-slate-900">Ghi đè biểu mẫu (Replace)</div>
+                  <div className="text-[10px] text-slate-500">Thay thế toàn bộ câu hỏi hiện tại</div>
+                </div>
+              </label>
+
+              <label className={`p-3 rounded-xl border cursor-pointer transition flex items-center gap-2.5 ${
+                importMode === 'append' ? 'border-primary-500 bg-primary-50/50' : 'border-slate-200'
+              }`}>
+                <input
+                  type="radio"
+                  name="importMode"
+                  value="append"
+                  checked={importMode === 'append'}
+                  onChange={() => setImportMode('append')}
+                  className="text-primary-600"
+                />
+                <div>
+                  <div className="font-bold text-slate-900">Nối tiếp (Append)</div>
+                  <div className="text-[10px] text-slate-500">Giữ câu hỏi cũ và thêm vào cuối</div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setIsXlsformModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleConfirmImportXlsform}
+              isLoading={isImporting}
+              leftIcon={<Upload className="w-4 h-4" />}
+            >
+              Xác nhận Nhập XLSForm
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ============================================================================== */}
+      {/* MODAL 7: XUẤT BIỂU MẪU XLSFORM (EXPORT XLSFORM MODAL)                           */}
+      {/* ============================================================================== */}
+      <Modal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        title="Xuất Biểu Mẫu Khảo Sát (XLSForm / XForm Export)"
+        description="Tải xuống tệp cấu trúc câu hỏi và logic để lưu trữ hoặc nạp vào các hệ thống khác"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="space-y-2">
+            <label className="block font-semibold text-slate-700">Chọn định dạng xuất:</label>
+            <div className="space-y-2">
+              {[
+                { id: 'xlsx', label: 'XLSForm Bảng tính (.csv / .xlsx)', desc: 'Định dạng bảng tính chuẩn OpenRosa với survey và choices' },
+                { id: 'xml', label: 'ODK XForm XML (.xml)', desc: 'Định dạng mã XML cho Enketo / ODK Collect' },
+                { id: 'json', label: 'Munashi JSON Schema (.json)', desc: 'Dữ liệu JSON nguyên bản có snapshot lịch sử phiên bản' },
+              ].map(item => (
+                <label key={item.id} className={`p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition ${
+                  exportFormat === item.id ? 'border-primary-500 bg-primary-50/50' : 'border-slate-200'
+                }`}>
+                  <input
+                    type="radio"
+                    name="exportFormat"
+                    value={item.id}
+                    checked={exportFormat === item.id}
+                    onChange={() => setExportFormat(item.id as any)}
+                    className="text-primary-600"
+                  />
+                  <div>
+                    <div className="font-bold text-slate-900">{item.label}</div>
+                    <div className="text-[11px] text-slate-500">{item.desc}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setIsExportModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleExecuteExportXlsform}
+              leftIcon={<Download className="w-4 h-4" />}
+            >
+              Tải Xuống Tệp Ngay
             </Button>
           </div>
         </div>

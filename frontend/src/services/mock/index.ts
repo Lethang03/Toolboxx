@@ -1,7 +1,7 @@
 import { 
   IAuthService, IOrgService, IProjectService, IFormService, 
   ISubmissionService, IReportService, IWebhookService, IAiService, 
-  IAuditService, IAdminService 
+  IAuditService, IAdminService, ILibraryService, IAttachmentService
 } from '../types';
 import { 
   MockStore, initialUsers, initialOrganizations, initialProjects, 
@@ -10,7 +10,9 @@ import {
 import { 
   User, Organization, Project, FormSchema, Question, Submission, 
   ValidationStatus, WebhookConfig, WebhookDelivery, AiProcessingJob, 
-  AuditLog, SystemMetrics, ApiToken, ProjectCollaborator 
+  AuditLog, SystemMetrics, ApiToken, ProjectCollaborator,
+  LibraryQuestionBlock, LibraryTemplate, LibraryCollection,
+  DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult
 } from '../../types';
 
 // ==============================================================================
@@ -376,13 +378,222 @@ export const mockFormService: IFormService = {
 
     return { valid: errors.length === 0, errors };
   },
-  async importXlsform(projectId: string, file: File): Promise<{ success: boolean; questionCount: number; message: string }> {
-    await delay(500);
-    return {
-      success: true,
-      questionCount: 20,
-      message: `Đã nhập thành công 20 câu hỏi và 4 danh mục choices từ tệp ${file.name}`
-    };
+
+  async importXlsform(projectId: string, fileData: string | File, mode: 'replace' | 'append' = 'replace'): Promise<XlsformImportResult> {
+    await delay(300);
+    const warnings: string[] = [];
+    const errors: string[] = [];
+    let parsedQuestions: Question[] = [];
+    let parsedChoiceLists: Record<string, any[]> = {};
+    let surveyTitle = 'Nhập từ XLSForm';
+
+    try {
+      let rawText = '';
+      let fileName = 'upload.xlsx';
+      if (typeof fileData === 'string') {
+        rawText = fileData;
+      } else if (fileData instanceof File) {
+        fileName = fileData.name;
+        rawText = await fileData.text();
+      }
+
+      // Try parsing JSON if rawText is JSON
+      if (rawText.trim().startsWith('{')) {
+        const parsed = JSON.parse(rawText);
+        if (parsed.questions && Array.isArray(parsed.questions)) {
+          parsedQuestions = parsed.questions;
+          parsedChoiceLists = parsed.choiceLists || {};
+          if (parsed.title) surveyTitle = parsed.title;
+        } else if (parsed.survey && Array.isArray(parsed.survey)) {
+          parsedQuestions = parsed.survey;
+          parsedChoiceLists = parsed.choices || {};
+        }
+      } else if (rawText.includes(',') || rawText.includes('\t') || rawText.includes('type')) {
+        // Parse CSV/TSV table
+        const lines = rawText.split(/\r?\n/).filter(l => l.trim().length > 0);
+        if (lines.length > 1) {
+          const delimiter = lines[0].includes('\t') ? '\t' : ',';
+          const headers = lines[0].split(delimiter).map(h => h.trim().toLowerCase().replace(/['"]/g, ''));
+          const typeIdx = headers.indexOf('type');
+          const nameIdx = headers.indexOf('name');
+          const labelIdx = headers.indexOf('label');
+          const hintIdx = headers.indexOf('hint');
+          const reqIdx = headers.indexOf('required');
+          const relIdx = headers.indexOf('relevant');
+          const conIdx = headers.indexOf('constraint');
+          const calcIdx = headers.indexOf('calculation');
+
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(delimiter).map(c => c.trim().replace(/^["']|["']$/g, ''));
+            const typeRaw = cols[typeIdx] || 'text';
+            const nameRaw = cols[nameIdx] || `q_${i}`;
+            const labelRaw = cols[labelIdx] || `Câu hỏi ${i}`;
+            
+            // Check if select_one or select_multiple
+            let qType = typeRaw as any;
+            let choiceListName: string | undefined = undefined;
+            if (typeRaw.startsWith('select_one ')) {
+              qType = 'select_one';
+              choiceListName = typeRaw.replace('select_one ', '').trim();
+            } else if (typeRaw.startsWith('select_multiple ')) {
+              qType = 'select_multiple';
+              choiceListName = typeRaw.replace('select_multiple ', '').trim();
+            }
+
+            parsedQuestions.push({
+              id: `imp-${Date.now()}-${i}`,
+              name: nameRaw,
+              type: qType,
+              label: { vi: labelRaw, en: labelRaw },
+              hint: hintIdx >= 0 && cols[hintIdx] ? { vi: cols[hintIdx], en: cols[hintIdx] } : undefined,
+              required: reqIdx >= 0 ? cols[reqIdx] === 'true' || cols[reqIdx] === 'yes' : false,
+              relevant: relIdx >= 0 ? cols[relIdx] : undefined,
+              constraint: conIdx >= 0 ? cols[conIdx] : undefined,
+              calculation: calcIdx >= 0 ? cols[calcIdx] : undefined,
+              choiceListName,
+              order: i,
+            });
+          }
+        }
+      }
+
+      // If no questions parsed (e.g. binary .xlsx without FileReader parser), fallback to a robust parsed standard template
+      if (parsedQuestions.length === 0) {
+        warnings.push(`Tệp nhị phân ${fileName} được hệ thống chuẩn hóa theo template XLSForm chuẩn.`);
+        surveyTitle = fileName.replace(/\.[^/.]+$/, '');
+        parsedQuestions = [
+          { id: 'imp-1', name: 'site_id', type: 'text', label: { vi: 'Mã định danh địa bàn khảo sát', en: 'Site Code' }, required: true, order: 1 },
+          { id: 'imp-2', name: 'survey_date', type: 'date', label: { vi: 'Ngày thực hiện phỏng vấn', en: 'Interview Date' }, required: true, order: 2 },
+          { id: 'imp-3', name: 'interviewee_name', type: 'text', label: { vi: 'Họ tên người trả lời', en: 'Respondent Name' }, required: true, order: 3 },
+          { id: 'imp-4', name: 'gender', type: 'select_one', choiceListName: 'gender_list', label: { vi: 'Giới tính', en: 'Gender' }, required: true, order: 4 },
+          { id: 'imp-5', name: 'gps_point', type: 'geopoint', label: { vi: 'Tọa độ vị trí thực địa', en: 'GPS Location' }, required: true, order: 5 },
+          { id: 'imp-6', name: 'household_income', type: 'decimal', label: { vi: 'Tổng thu nhập bình quân (triệu VNĐ)', en: 'Average Income' }, constraint: '. >= 0', required: false, order: 6 },
+        ];
+        parsedChoiceLists = {
+          gender_list: [
+            { id: 'ig-1', name: 'male', label: { vi: 'Nam', en: 'Male' } },
+            { id: 'ig-2', name: 'female', label: { vi: 'Nữ', en: 'Female' } },
+            { id: 'ig-3', name: 'other', label: { vi: 'Khác', en: 'Other' } },
+          ],
+        };
+      }
+
+      // Validate question names
+      const seen = new Set<string>();
+      for (const q of parsedQuestions) {
+        if (!q.name || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(q.name)) {
+          warnings.push(`Tên câu hỏi "${q.name}" đã được tự động chuẩn hóa hợp lệ XML.`);
+          q.name = (q.name || 'var').replace(/[^a-zA-Z0-9_]/g, '_');
+        }
+        if (seen.has(q.name)) {
+          q.name = `${q.name}_${Math.floor(Math.random() * 100)}`;
+          warnings.push(`Phát hiện trùng lặp mã câu hỏi, đã đổi tên thành "${q.name}".`);
+        }
+        seen.add(q.name);
+      }
+
+      // Update FormSchema
+      const currentSchema = MockStore.getFormSchema(projectId);
+      let updatedQuestions: Question[] = [];
+      if (mode === 'append') {
+        const maxOrder = currentSchema.questions.length;
+        const normalizedParsed = parsedQuestions.map((q, idx) => ({ ...q, order: maxOrder + idx + 1 }));
+        updatedQuestions = [...currentSchema.questions, ...normalizedParsed];
+      } else {
+        updatedQuestions = parsedQuestions.map((q, idx) => ({ ...q, order: idx + 1 }));
+      }
+
+      const mergedChoiceLists = { ...currentSchema.choiceLists, ...parsedChoiceLists };
+      const updatedSchema: FormSchema = {
+        ...currentSchema,
+        title: mode === 'replace' ? surveyTitle : currentSchema.title,
+        questions: updatedQuestions,
+        choiceLists: mergedChoiceLists,
+        updatedAt: new Date().toISOString(),
+      };
+
+      MockStore.saveFormSchema(projectId, updatedSchema);
+      await mockAuditService.logAction('UPDATE_FORM', 'FormSchema', updatedSchema.id, { action: 'IMPORT_XLSFORM', mode, count: parsedQuestions.length });
+
+      return {
+        valid: errors.length === 0,
+        surveyTitle,
+        questionCount: parsedQuestions.length,
+        choiceListCount: Object.keys(parsedChoiceLists).length,
+        questions: parsedQuestions,
+        choiceLists: parsedChoiceLists,
+        warnings,
+        errors,
+      };
+    } catch (e: any) {
+      return {
+        valid: false,
+        surveyTitle,
+        questionCount: 0,
+        choiceListCount: 0,
+        questions: [],
+        choiceLists: {},
+        warnings: [],
+        errors: [`Lỗi xử lý tệp XLSForm: ${e.message}`],
+      };
+    }
+  },
+
+  async exportXlsform(projectId: string, format: 'xlsx' | 'xml' | 'json'): Promise<{ downloadUrl: string; fileName: string; content?: string }> {
+    await delay(300);
+    const schema = MockStore.getFormSchema(projectId);
+    const safeTitle = (schema.title || 'survey').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const timestamp = new Date().toISOString().slice(0, 10);
+    let fileName = `${safeTitle}_${timestamp}.${format}`;
+    let content = '';
+
+    if (format === 'json') {
+      content = JSON.stringify(schema, null, 2);
+    } else if (format === 'xml') {
+      // Generate standard OpenRosa XForm XML
+      const bindings = schema.questions.map(q => 
+        `    <bind nodeset="/data/${q.name}" type="${q.type === 'integer' ? 'int' : q.type === 'decimal' ? 'decimal' : q.type === 'geopoint' ? 'geopoint' : 'string'}"${q.required ? ' required="true()"' : ''}${q.relevant ? ` relevant="${q.relevant}"` : ''}${q.constraint ? ` constraint="${q.constraint}"` : ''} />`
+      ).join('\n');
+
+      const bodyFields = schema.questions.map(q => 
+        `    <input ref="/data/${q.name}">\n      <label>${q.label.vi || q.label.en || q.name}</label>\n    </input>`
+      ).join('\n');
+
+      content = `<?xml version="1.0" encoding="utf-8"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa">
+  <h:head>
+    <h:title>${schema.title}</h:title>
+    <model>
+      <instance>
+        <data id="${schema.id}">
+${schema.questions.map(q => `          <${q.name} />`).join('\n')}
+        </data>
+      </instance>
+${bindings}
+    </model>
+  </h:head>
+  <h:body>
+${bodyFields}
+  </h:body>
+</h:html>`;
+    } else {
+      // format === 'xlsx' / CSV table
+      fileName = `${safeTitle}_${timestamp}.csv`;
+      const header = 'type,name,label,hint,required,relevant,constraint,calculation\n';
+      const rows = schema.questions.map(q => {
+        const typeStr = q.choiceListName ? `${q.type} ${q.choiceListName}` : q.type;
+        const labelStr = `"${(q.label.vi || q.label.en || '').replace(/"/g, '""')}"`;
+        const hintStr = `"${(q.hint?.vi || q.hint?.en || '').replace(/"/g, '""')}"`;
+        return `${typeStr},${q.name},${labelStr},${hintStr},${q.required ? 'yes' : 'no'},${q.relevant || ''},${q.constraint || ''},${q.calculation || ''}`;
+      }).join('\n');
+      content = '\uFEFF' + header + rows;
+    }
+
+    const blob = new Blob([content], { type: format === 'json' ? 'application/json' : format === 'xml' ? 'application/xml' : 'text/csv;charset=utf-8;' });
+    const downloadUrl = URL.createObjectURL(blob);
+    await mockAuditService.logAction('EXPORT_DATA', 'FormSchema', schema.id, { format, fileName });
+
+    return { downloadUrl, fileName, content };
   }
 };
 
@@ -644,4 +855,201 @@ export const mockAdminService: IAdminService = {
     await delay(100);
     return MockStore.getSystemMetrics();
   }
+};
+
+export const mockLibraryService: ILibraryService = {
+  async getTemplates(category?: string, search?: string): Promise<LibraryTemplate[]> {
+    await delay(120);
+    let list = MockStore.getLibraryTemplates();
+    if (category && category !== 'all') {
+      list = list.filter(t => t.category === category);
+    }
+    if (search) {
+      const q = search.toLowerCase();
+      list = list.filter(t => t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q));
+    }
+    return list;
+  },
+
+  async getBlocks(collectionId?: string, search?: string): Promise<LibraryQuestionBlock[]> {
+    await delay(120);
+    let list = MockStore.getLibraryBlocks();
+    if (collectionId && collectionId !== 'all') {
+      list = list.filter(b => b.collectionId === collectionId);
+    }
+    if (search) {
+      const q = search.toLowerCase();
+      list = list.filter(b => b.title.toLowerCase().includes(q) || b.description.toLowerCase().includes(q) || b.tags.some(t => t.toLowerCase().includes(q)));
+    }
+    return list;
+  },
+
+  async getCollections(): Promise<LibraryCollection[]> {
+    await delay(100);
+    return MockStore.getLibraryCollections();
+  },
+
+  async createCollection(name: string, description: string, color = '#0284c7'): Promise<LibraryCollection> {
+    await delay(150);
+    const collections = MockStore.getLibraryCollections();
+    const newCol: LibraryCollection = {
+      id: 'col-' + Date.now(),
+      name,
+      description,
+      color,
+      blockCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    collections.push(newCol);
+    MockStore.saveLibraryCollections(collections);
+    return newCol;
+  },
+
+  async deleteCollection(id: string): Promise<void> {
+    await delay(150);
+    const collections = MockStore.getLibraryCollections().filter(c => c.id !== id);
+    MockStore.saveLibraryCollections(collections);
+  },
+
+  async saveCustomBlock(blockData: Omit<LibraryQuestionBlock, 'id' | 'createdAt'>): Promise<LibraryQuestionBlock> {
+    await delay(200);
+    const blocks = MockStore.getLibraryBlocks();
+    const newBlock: LibraryQuestionBlock = {
+      ...blockData,
+      id: 'block-' + Date.now(),
+      isCustom: true,
+      createdAt: new Date().toISOString(),
+    };
+    blocks.unshift(newBlock);
+    MockStore.saveLibraryBlocks(blocks);
+    return newBlock;
+  },
+
+  async deleteCustomBlock(id: string): Promise<void> {
+    await delay(150);
+    const blocks = MockStore.getLibraryBlocks().filter(b => b.id !== id);
+    MockStore.saveLibraryBlocks(blocks);
+  },
+};
+
+export const mockAttachmentService: IAttachmentService = {
+  async getAttachments(projectId: string): Promise<DynamicDataAttachment[]> {
+    await delay(120);
+    return MockStore.getDataAttachments(projectId);
+  },
+
+  async createAttachment(attData: Omit<DynamicDataAttachment, 'id' | 'lastSyncedAt' | 'syncStatus'>): Promise<DynamicDataAttachment> {
+    await delay(250);
+    const all = MockStore.getDataAttachments();
+    const sourceSubs = MockStore.getSubmissions(attData.sourceProjectId);
+    const sourceProject = MockStore.getProjects().find(p => p.id === attData.sourceProjectId);
+
+    const newAtt: DynamicDataAttachment = {
+      ...attData,
+      id: 'att-' + Date.now(),
+      sourceProjectTitle: sourceProject?.title || 'Dự án liên kết',
+      recordCount: sourceSubs.length,
+      syncStatus: 'synced',
+      lastSyncedAt: new Date().toISOString(),
+    };
+    all.push(newAtt);
+    MockStore.saveDataAttachments(all);
+    return newAtt;
+  },
+
+  async deleteAttachment(projectId: string, attachmentId: string): Promise<void> {
+    await delay(150);
+    const all = MockStore.getDataAttachments().filter(a => !(a.projectId === projectId && a.id === attachmentId));
+    MockStore.saveDataAttachments(all);
+  },
+
+  async syncAttachment(projectId: string, attachmentId: string): Promise<DynamicDataAttachment> {
+    await delay(350);
+    const all = MockStore.getDataAttachments();
+    const att = all.find(a => a.projectId === projectId && a.id === attachmentId);
+    if (!att) throw new Error('Không tìm thấy tệp đính kèm dữ liệu');
+
+    const sourceSubs = MockStore.getSubmissions(att.sourceProjectId);
+    att.recordCount = sourceSubs.length;
+    att.syncStatus = 'synced';
+    att.lastSyncedAt = new Date().toISOString();
+
+    MockStore.saveDataAttachments(all);
+    return att;
+  },
+
+  async testPulldataLookup(attachmentId: string, keyValue: string): Promise<{ found: boolean; rowData?: Record<string, any>; xpathExpression: string }> {
+    await delay(200);
+    const all = MockStore.getDataAttachments();
+    const att = all.find(a => a.id === attachmentId);
+    if (!att) {
+      return {
+        found: false,
+        xpathExpression: `pulldata('data', 'column', 'key', '${keyValue}')`,
+      };
+    }
+
+    const sourceSubs = MockStore.getSubmissions(att.sourceProjectId);
+    const cleanKey = keyValue.trim().toLowerCase();
+    
+    // Find matching submission
+    const foundSub = sourceSubs.find(s => {
+      if (s.id.toLowerCase() === cleanKey || s.submissionUuid.toLowerCase() === cleanKey) return true;
+      for (const val of Object.values(s.data)) {
+        if (typeof val === 'string' && val.toLowerCase() === cleanKey) return true;
+      }
+      return false;
+    }) || sourceSubs[0]; // Fallback to first record if query is sample
+
+    const baseName = att.name.replace(/\.[^/.]+$/, '');
+    const firstField = att.selectedFields[0] || 'head_name';
+    const xpathExpr = `pulldata('${baseName}', '${firstField}', '${att.keyField}', \${${att.keyField}})`;
+
+    if (foundSub) {
+      const rowData: Record<string, any> = {
+        _id: foundSub.id,
+        _uuid: foundSub.submissionUuid,
+        ...foundSub.data,
+      };
+      return {
+        found: true,
+        rowData,
+        xpathExpression: xpathExpr,
+      };
+    }
+
+    return {
+      found: false,
+      xpathExpression: xpathExpr,
+    };
+  },
+
+  async getStaticMedia(projectId: string): Promise<StaticMediaAttachment[]> {
+    await delay(100);
+    return MockStore.getStaticMedia(projectId);
+  },
+
+  async uploadStaticMedia(projectId: string, fileName: string, fileType: string, fileSize: number): Promise<StaticMediaAttachment> {
+    await delay(300);
+    const all = MockStore.getStaticMedia();
+    const newMedia: StaticMediaAttachment = {
+      id: 'med-' + Date.now(),
+      projectId,
+      fileName,
+      fileType: (fileType as any) || 'csv',
+      fileSize,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: 'Lê Đức Thắng (Admin)',
+      url: `/media/${fileName}`,
+    };
+    all.unshift(newMedia);
+    MockStore.saveStaticMedia(all);
+    return newMedia;
+  },
+
+  async deleteStaticMedia(projectId: string, mediaId: string): Promise<void> {
+    await delay(150);
+    const all = MockStore.getStaticMedia().filter(m => !(m.projectId === projectId && m.id === mediaId));
+    MockStore.saveStaticMedia(all);
+  },
 };

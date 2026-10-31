@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Project } from '../../types';
-import { reportService } from '../../services';
+import { reportService, formService } from '../../services';
 import { useToast } from '../../context/ToastContext';
-import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive } from 'lucide-react';
+import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText } from 'lucide-react';
 import { Button, Card, Badge } from '../ui';
 
 interface DownloadsTabProps {
@@ -148,6 +148,107 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           >
             Xuất dữ liệu ngay
           </Button>
+        </div>
+      </Card>
+
+      {/* XLSForm & XForm Schema Export Card (Module D) */}
+      <Card className="space-y-4">
+        <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              Tải Cấu Trúc Biểu Mẫu (XLSForm / ODK XForm)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tải toàn bộ định nghĩa câu hỏi, logic và danh mục lựa chọn để chia sẻ hoặc nạp vào KoboToolbox / ODK Collect
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between space-y-3">
+            <div>
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                XLSForm Bảng tính (.csv / .xlsx)
+              </div>
+              <p className="text-slate-500 text-[11px] mt-1">
+                Bảng tính chứa đầy đủ các cột survey, choices, settings chuẩn OpenRosa.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                const res = await formService.exportXlsform(project.id, 'xlsx');
+                const a = document.createElement('a');
+                a.href = res.downloadUrl;
+                a.download = res.fileName;
+                a.click();
+                success('Đã tải xuống biểu mẫu XLSForm', res.fileName);
+              }}
+              leftIcon={<Download className="w-3.5 h-3.5 text-emerald-600" />}
+              className="w-full text-xs"
+            >
+              Tải XLSForm
+            </Button>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between space-y-3">
+            <div>
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <Code className="w-4 h-4 text-sky-600" />
+                ODK XForm XML (.xml)
+              </div>
+              <p className="text-slate-500 text-[11px] mt-1">
+                Định dạng mã XML chuẩn dùng cho ODK Collect hoặc Enketo web form engine.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                const res = await formService.exportXlsform(project.id, 'xml');
+                const a = document.createElement('a');
+                a.href = res.downloadUrl;
+                a.download = res.fileName;
+                a.click();
+                success('Đã tải xuống tệp ODK XForm XML', res.fileName);
+              }}
+              leftIcon={<Download className="w-3.5 h-3.5 text-sky-600" />}
+              className="w-full text-xs"
+            >
+              Tải XForm XML
+            </Button>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between space-y-3">
+            <div>
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-indigo-600" />
+                Munashi JSON Schema (.json)
+              </div>
+              <p className="text-slate-500 text-[11px] mt-1">
+                Toàn bộ schema JSON bao gồm lịch sử phiên bản và metadata dự án.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                const res = await formService.exportXlsform(project.id, 'json');
+                const a = document.createElement('a');
+                a.href = res.downloadUrl;
+                a.download = res.fileName;
+                a.click();
+                success('Đã tải xuống JSON Schema', res.fileName);
+              }}
+              leftIcon={<Download className="w-3.5 h-3.5 text-indigo-600" />}
+              className="w-full text-xs"
+            >
+              Tải JSON Schema
+            </Button>
+          </div>
         </div>
       </Card>
 

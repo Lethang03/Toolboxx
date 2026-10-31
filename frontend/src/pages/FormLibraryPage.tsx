@@ -1,191 +1,83 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
-  Library, Search, Sparkles, Filter, Copy, ArrowRight, 
-  Check, Eye, Download, BookOpen, Layers, CheckCircle2,
-  FolderPlus, Droplets, HeartPulse, Sprout, ShieldAlert, Users
+  Library, Search, Plus, Filter, Copy, Eye, FolderPlus, 
+  Droplets, HeartPulse, Sprout, ShieldAlert, Users, Trash2, 
+  Layers, CheckCircle2, Bookmark, Folder, Tag, Sparkles
 } from 'lucide-react';
 import { Button, Badge, Card, Modal } from '../components/ui';
 import { useToast } from '../context/ToastContext';
-import { projectService, formService } from '../services';
+import { projectService, formService, libraryService } from '../services';
 import { useOrg } from '../context/OrgContext';
-
-interface TemplateItem {
-  id: string;
-  title: string;
-  category: 'wash' | 'agriculture' | 'health' | 'emergency' | 'demographics';
-  sectorLabel: string;
-  icon: React.ElementType;
-  description: string;
-  questionCount: number;
-  languages: string[];
-  version: string;
-  downloads: number;
-  questions: { name: string; label: string; type: string }[];
-}
-
-interface QuestionBlock {
-  id: string;
-  title: string;
-  category: string;
-  description: string;
-  questionCount: number;
-  questions: { name: string; label: string; type: string }[];
-}
+import { LibraryTemplate, LibraryQuestionBlock, LibraryCollection, Question } from '../types';
 
 export const FormLibraryPage: React.FC = () => {
   const navigate = useNavigate();
   const { success, error } = useToast();
   const { currentOrg } = useOrg();
 
-  const [activeTab, setActiveTab] = useState<'templates' | 'blocks'>('templates');
+  const [activeTab, setActiveTab] = useState<'templates' | 'blocks' | 'collections'>('templates');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [selectedTemplate, setSelectedTemplate] = useState<TemplateItem | null>(null);
-  const [previewBlock, setPreviewBlock] = useState<QuestionBlock | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('all');
+
+  const [templates, setTemplates] = useState<LibraryTemplate[]>([]);
+  const [blocks, setBlocks] = useState<LibraryQuestionBlock[]>([]);
+  const [collections, setCollections] = useState<LibraryCollection[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Modals state
+  const [selectedTemplate, setSelectedTemplate] = useState<LibraryTemplate | null>(null);
+  const [previewBlock, setPreviewBlock] = useState<LibraryQuestionBlock | null>(null);
   const [isUseModalOpen, setIsUseModalOpen] = useState(false);
   const [newProjectTitle, setNewProjectTitle] = useState('');
-  const [isCreating, setIsCreating] = useState(false);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
 
-  const templates: TemplateItem[] = [
-    {
-      id: 'tmpl-wash-1',
-      title: 'Đánh giá Tiếp cận Nước sạch & Vệ sinh Môi trường (WASH Survey)',
-      category: 'wash',
-      sectorLabel: 'Nước sạch & Vệ sinh (WASH)',
-      icon: Droplets,
-      description: 'Mẫu chuẩn đánh giá nguồn nước sinh hoạt, chất lượng giếng đào/khoan, công trình nhà tiêu và thói quen rửa tay bằng xà phòng theo khuyến nghị WHO/UNICEF.',
-      questionCount: 16,
-      languages: ['Tiếng Việt', 'English'],
-      version: 'v2.1',
-      downloads: 480,
-      questions: [
-        { name: 'water_source_primary', label: '1. Nguồn nước uống chính của gia đình trong mùa khô', type: 'select_one' },
-        { name: 'water_collection_time', label: '2. Thời gian đi lấy nước cả đi lẫn về (phút)', type: 'integer' },
-        { name: 'water_treatment', label: '3. Phương pháp xử lý nước trước khi uống', type: 'select_multiple' },
-        { name: 'latrine_type', label: '4. Loại công trình vệ sinh hộ gia đình đang sử dụng', type: 'select_one' },
-        { name: 'handwash_facility', label: '5. Điểm rửa tay có sẵn nước và xà phòng sát khuẩn', type: 'select_one' },
-        { name: 'gps_water_point', label: '6. Tọa độ GPS nguồn nước tập trung', type: 'geopoint' },
-      ],
-    },
-    {
-      id: 'tmpl-agri-1',
-      title: 'Khảo sát Nông hộ, Đất đai & An ninh Lương thực',
-      category: 'agriculture',
-      sectorLabel: 'Nông nghiệp & Nông thôn',
-      icon: Sprout,
-      description: 'Điều tra cơ cấu diện tích canh tác, sản lượng cây trồng chủ lực (lúa, cà phê, hồ tiêu, sắn), kỹ thuật tưới và mức độ tiếp cận phân bón, thuốc BVTV.',
-      questionCount: 22,
-      languages: ['Tiếng Việt', 'English'],
-      version: 'v1.4',
-      downloads: 620,
-      questions: [
-        { name: 'total_land_area', label: '1. Tổng diện tích đất nông nghiệp đang canh tác (m²)', type: 'decimal' },
-        { name: 'primary_crop', label: '2. Cây trồng mang lại nguồn thu nhập chính', type: 'select_one' },
-        { name: 'annual_yield', label: '3. Sản lượng thu hoạch ước tính niên vụ vừa qua (tấn)', type: 'decimal' },
-        { name: 'irrigation_source', label: '4. Nguồn nước cấp cho hệ thống tưới tiêu', type: 'select_one' },
-        { name: 'fertilizer_usage', label: '5. Các loại phân bón hóa học và hữu cơ áp dụng', type: 'select_multiple' },
-      ],
-    },
-    {
-      id: 'tmpl-health-1',
-      title: 'Tầm soát Dinh dưỡng & Sức khỏe Trẻ em Dưới 5 Tuổi',
-      category: 'health',
-      sectorLabel: 'Y tế & Dinh dưỡng',
-      icon: HeartPulse,
-      description: 'Bộ công cụ nhân trắc học đo chiều cao, cân nặng, vòng cánh tay (MUAC), tiền sử tiêm chủng mở rộng và các đợt ốm trong 2 tuần qua.',
-      questionCount: 18,
-      languages: ['Tiếng Việt', 'English'],
-      version: 'v3.0',
-      downloads: 310,
-      questions: [
-        { name: 'child_dob', label: '1. Ngày tháng năm sinh của trẻ', type: 'date' },
-        { name: 'child_gender', label: '2. Giới tính của trẻ', type: 'select_one' },
-        { name: 'weight_kg', label: '3. Cân nặng của trẻ (kg)', type: 'decimal' },
-        { name: 'height_cm', label: '4. Chiều cao / Chiều dài nằm (cm)', type: 'decimal' },
-        { name: 'muac_score', label: '5. Vòng cánh tay MUAC (mm)', type: 'integer' },
-        { name: 'vaccination_card', label: '6. Ảnh chụp sổ tiêm chủng của trẻ', type: 'image' },
-      ],
-    },
-    {
-      id: 'tmpl-emer-1',
-      title: 'Đánh giá Nhanh Thiệt hại Bão lũ & Nhu cầu Cứu trợ Khẩn cấp',
-      category: 'emergency',
-      sectorLabel: 'Cứu trợ Khẩn cấp',
-      icon: ShieldAlert,
-      description: 'Mẫu đánh giá cấp bách đa ngành sau thiên tai: mức độ hư hỏng nhà ở, mất mát lương thực, nước sạch, thuốc men và hỗ trợ tài chính cần ưu tiên.',
-      questionCount: 15,
-      languages: ['Tiếng Việt', 'English'],
-      version: 'v1.1',
-      downloads: 540,
-      questions: [
-        { name: 'house_damage_level', label: '1. Mức độ hư hỏng của công trình nhà ở', type: 'select_one' },
-        { name: 'displaced_members', label: '2. Số nhân khẩu phải sơ tán khỏi nơi cư trú', type: 'integer' },
-        { name: 'food_stocks_days', label: '3. Lương thực dự trữ còn đủ sử dụng trong bao nhiêu ngày', type: 'integer' },
-        { name: 'urgent_needs', label: '4. Nhu cầu cứu trợ khẩn cấp cần ưu tiên hàng đầu', type: 'select_multiple' },
-        { name: 'damage_photo', label: '5. Hình ảnh chụp hiện trường thiệt hại', type: 'image' },
-      ],
-    },
-    {
-      id: 'tmpl-demo-1',
-      title: 'Bảng kê Nhân khẩu & Điều tra Hộ gia đình Toàn diện',
-      category: 'demographics',
-      sectorLabel: 'Nhân khẩu & Xã hội',
-      icon: Users,
-      description: 'Thu thập thông tin từng thành viên trong gia đình: mối quan hệ với chủ hộ, trình độ học vấn, tình trạng việc làm, bảo hiểm y tế và thu nhập bình quân.',
-      questionCount: 20,
-      languages: ['Tiếng Việt', 'English'],
-      version: 'v2.0',
-      downloads: 890,
-      questions: [
-        { name: 'household_size', label: '1. Tổng số người thường trú trong hộ', type: 'integer' },
-        { name: 'ethnicity', label: '2. Thành phần dân tộc của chủ hộ', type: 'select_one' },
-        { name: 'education_level', label: '3. Trình độ học vấn cao nhất đạt được', type: 'select_one' },
-        { name: 'income_monthly', label: '4. Thu nhập bình quân hàng tháng của hộ (triệu VNĐ)', type: 'decimal' },
-      ],
-    },
-  ];
+  // New Collection Modal
+  const [isCreateColModalOpen, setIsCreateColModalOpen] = useState(false);
+  const [newColName, setNewColName] = useState('');
+  const [newColDesc, setNewColDesc] = useState('');
+  const [newColColor, setNewColColor] = useState('#0284c7');
 
-  const questionBlocks: QuestionBlock[] = [
-    {
-      id: 'block-gps',
-      title: 'Khối Tọa độ GPS & Định vị Thực địa',
-      category: 'Vị trí GIS',
-      description: 'Thu thập tọa độ vĩ độ/kinh độ, độ cao và bán kính chính xác kèm bản đồ vệ tinh.',
-      questionCount: 3,
-      questions: [
-        { name: 'site_gps', label: 'Tọa độ GPS điểm khảo sát', type: 'geopoint' },
-        { name: 'gps_accuracy', label: 'Độ chính xác đo đạc (m)', type: 'decimal' },
-        { name: 'location_notes', label: 'Mô tả mốc địa lý dễ nhận diện', type: 'text' },
-      ],
-    },
-    {
-      id: 'block-head',
-      title: 'Khối Thông tin Chủ hộ & Nhân khẩu',
-      category: 'Nhân khẩu',
-      description: 'Ghi nhận họ tên, CCCD/CMND, giới tính, năm sinh và số điện thoại liên lạc.',
-      questionCount: 5,
-      questions: [
-        { name: 'head_name', label: 'Họ và tên chủ hộ', type: 'text' },
-        { name: 'head_gender', label: 'Giới tính', type: 'select_one' },
-        { name: 'head_age', label: 'Tuổi của chủ hộ', type: 'integer' },
-        { name: 'head_id_card', label: 'Số Căn cước công dân (12 số)', type: 'text' },
-        { name: 'phone_number', label: 'Số điện thoại liên lạc', type: 'text' },
-      ],
-    },
-    {
-      id: 'block-consent',
-      title: 'Khối Xác nhận Đồng ý Tham gia & Chữ ký',
-      category: 'Pháp lý & Đạo đức',
-      description: 'Đoạn văn bản đồng ý tham gia nghiên cứu và chữ ký cam kết xác nhận của người phỏng vấn.',
-      questionCount: 3,
-      questions: [
-        { name: 'consent_statement', label: 'Đoạn văn bản giải thích quyền lợi và bảo mật thông tin', type: 'note' },
-        { name: 'consent_agreed', label: 'Người trả lời đồng ý tham gia phỏng vấn', type: 'acknowledge' },
-        { name: 'signature_photo', label: 'Chụp chữ ký người được phỏng vấn', type: 'image' },
-      ],
-    },
-  ];
+  // New Block Modal
+  const [isCreateBlockModalOpen, setIsCreateBlockModalOpen] = useState(false);
+  const [newBlockTitle, setNewBlockTitle] = useState('');
+  const [newBlockCategory, setNewBlockCategory] = useState('Chung');
+  const [newBlockDesc, setNewBlockDesc] = useState('');
+  const [newBlockTags, setNewBlockTags] = useState('');
+
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const [tmpls, blks, cols] = await Promise.all([
+        libraryService.getTemplates(),
+        libraryService.getBlocks(),
+        libraryService.getCollections(),
+      ]);
+      setTemplates(tmpls);
+      setBlocks(blks);
+      setCollections(cols);
+    } catch {
+      error('Lỗi khi tải dữ liệu thư viện');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const getTemplateIcon = (cat: string) => {
+    switch (cat) {
+      case 'wash': return Droplets;
+      case 'agriculture': return Sprout;
+      case 'health': return HeartPulse;
+      case 'emergency': return ShieldAlert;
+      case 'demographics': return Users;
+      default: return Library;
+    }
+  };
 
   const filteredTemplates = templates.filter(t => {
     const matchSearch = t.title.toLowerCase().includes(search.toLowerCase()) || 
@@ -194,7 +86,15 @@ export const FormLibraryPage: React.FC = () => {
     return matchSearch && matchCategory;
   });
 
-  const handleOpenUseTemplate = (tmpl: TemplateItem) => {
+  const filteredBlocks = blocks.filter(b => {
+    const matchSearch = b.title.toLowerCase().includes(search.toLowerCase()) || 
+                        b.description.toLowerCase().includes(search.toLowerCase()) ||
+                        b.tags.some(tag => tag.toLowerCase().includes(search.toLowerCase()));
+    const matchCol = selectedCollectionId === 'all' || b.collectionId === selectedCollectionId;
+    return matchSearch && matchCol;
+  });
+
+  const handleOpenUseTemplate = (tmpl: LibraryTemplate) => {
     setSelectedTemplate(tmpl);
     setNewProjectTitle(`${tmpl.title} (Áp dụng)`);
     setIsUseModalOpen(true);
@@ -204,22 +104,19 @@ export const FormLibraryPage: React.FC = () => {
     e.preventDefault();
     if (!selectedTemplate || !newProjectTitle.trim()) return;
 
-    setIsCreating(true);
+    setIsCreatingProject(true);
     try {
       const newProj = await projectService.createProject(
         newProjectTitle,
         selectedTemplate.description,
-        selectedTemplate.category,
+        selectedTemplate.category as any,
         currentOrg?.id || 'org-1'
       );
 
-      // Save questions from template
-      const templateQuestions = selectedTemplate.questions.map((q, idx) => ({
-        id: `q-tmpl-${Date.now()}-${idx}`,
-        name: q.name,
-        type: q.type as any,
-        label: { vi: q.label, en: q.label },
-        required: true,
+      // Deep clone schema questions & choiceLists
+      const clonedQuestions: Question[] = selectedTemplate.questions.map((q, idx) => ({
+        ...q,
+        id: `q-${Date.now()}-${idx + 1}`,
         order: idx + 1,
       }));
 
@@ -229,68 +126,164 @@ export const FormLibraryPage: React.FC = () => {
         title: selectedTemplate.title,
         version: 'v1.0.0',
         defaultLanguage: 'vi',
-        languages: ['vi', 'en'],
-        choiceLists: {
-          yes_no: [
-            { id: 'c-1', name: 'yes', label: { vi: 'Có', en: 'Yes' } },
-            { id: 'c-2', name: 'no', label: { vi: 'Không', en: 'No' } }
-          ]
-        },
-        questions: templateQuestions,
+        languages: selectedTemplate.languages || ['vi', 'en'],
+        choiceLists: selectedTemplate.choiceLists || {},
+        questions: clonedQuestions,
         updatedAt: new Date().toISOString(),
       });
 
-      setIsCreating(false);
+      setIsCreatingProject(false);
       setIsUseModalOpen(false);
       success('Khởi tạo dự án từ mẫu thành công!', newProj.title);
       navigate(`/projects/${newProj.id}`);
     } catch {
-      setIsCreating(false);
+      setIsCreatingProject(false);
       error('Lỗi khi áp dụng mẫu');
     }
   };
 
-  const handleCopyBlock = (block: QuestionBlock) => {
-    success('Đã sao chép khối câu hỏi vào bộ nhớ tạm', `${block.title} (${block.questionCount} câu)`);
+  const handleCreateCollection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newColName.trim()) return;
+    try {
+      await libraryService.createCollection(newColName, newColDesc, newColColor);
+      setNewColName('');
+      setNewColDesc('');
+      setIsCreateColModalOpen(false);
+      await loadData();
+      success('Tạo bộ sưu tập thành công', newColName);
+    } catch {
+      error('Lỗi khi tạo bộ sưu tập');
+    }
+  };
+
+  const handleDeleteCollection = async (id: string, name: string) => {
+    if (!confirm(`Bạn có chắc chắn muốn xóa bộ sưu tập "${name}"?`)) return;
+    try {
+      await libraryService.deleteCollection(id);
+      await loadData();
+      success('Đã xóa bộ sưu tập', name);
+    } catch {
+      error('Lỗi khi xóa bộ sưu tập');
+    }
+  };
+
+  const handleCreateCustomBlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newBlockTitle.trim()) return;
+    try {
+      const tags = newBlockTags.split(',').map(t => t.trim()).filter(Boolean);
+      await libraryService.saveCustomBlock({
+        title: newBlockTitle,
+        category: newBlockCategory,
+        description: newBlockDesc,
+        tags: tags.length > 0 ? tags : ['Tùy chỉnh'],
+        questionCount: 2,
+        collectionId: selectedCollectionId !== 'all' ? selectedCollectionId : undefined,
+        questions: [
+          { id: 'q-custom-1', name: 'custom_code', type: 'text', label: { vi: 'Mã theo dõi hiện trường', en: 'Field Code' }, required: true, order: 1 },
+          { id: 'q-custom-2', name: 'custom_note', type: 'text', label: { vi: 'Ghi chú bổ sung', en: 'Notes' }, required: false, order: 2 },
+        ],
+      });
+      setNewBlockTitle('');
+      setNewBlockDesc('');
+      setNewBlockTags('');
+      setIsCreateBlockModalOpen(false);
+      await loadData();
+      success('Đã tạo khối câu hỏi mới thành công', newBlockTitle);
+    } catch {
+      error('Lỗi khi tạo khối câu hỏi');
+    }
+  };
+
+  const handleDeleteBlock = async (id: string, title: string) => {
+    if (!confirm(`Bạn có chắc chắn muốn xóa khối "${title}" khỏi thư viện?`)) return;
+    try {
+      await libraryService.deleteCustomBlock(id);
+      await loadData();
+      success('Đã xóa khối câu hỏi', title);
+    } catch {
+      error('Lỗi khi xóa khối câu hỏi');
+    }
+  };
+
+  const handleCopyBlockQuestions = (block: LibraryQuestionBlock) => {
+    navigator.clipboard.writeText(JSON.stringify(block.questions, null, 2));
+    success('Đã sao chép cấu trúc JSON của khối', `${block.title} (${block.questionCount} câu)`);
   };
 
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-primary-50 rounded-xl text-primary-600">
+            <div className="p-2.5 bg-primary-50 rounded-xl text-primary-600 border border-primary-100">
               <Library className="w-5 h-5" />
             </div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Thư viện Biểu mẫu & Khối Câu hỏi Mẫu (Form & Question Library)
-            </h1>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+                Thư viện Biểu mẫu & Khối Câu hỏi Chuẩn (Form & Question Library)
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+                Kho tài nguyên biểu mẫu chuẩn hóa KoboToolbox / WHO / UNICEF. Khởi tạo dự án khảo sát ngay lập tức hoặc tái sử dụng khối câu hỏi trong Form Builder.
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-            Kho tài nguyên biểu mẫu tiêu chuẩn chuẩn hóa theo khuyến nghị quốc tế (WASH, Y tế, Nông nghiệp, Cứu trợ bão lũ). 
-            Khởi tạo dự án mới nhanh chóng chỉ với 1 cú click hoặc tái sử dụng các khối câu hỏi trong Form Builder.
-          </p>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-center text-xs">
-          <button
-            onClick={() => setActiveTab('templates')}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-              activeTab === 'templates' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Mẫu Biểu mẫu ({templates.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('blocks')}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-              activeTab === 'blocks' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Khối Câu hỏi ({questionBlocks.length})
-          </button>
+        {/* Tab Switcher & Quick Actions */}
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+            <button
+              onClick={() => setActiveTab('templates')}
+              className={`px-3 py-1.5 rounded-lg transition ${
+                activeTab === 'templates' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Mẫu Biểu mẫu ({templates.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('blocks')}
+              className={`px-3 py-1.5 rounded-lg transition ${
+                activeTab === 'blocks' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Khối Câu hỏi ({blocks.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('collections')}
+              className={`px-3 py-1.5 rounded-lg transition ${
+                activeTab === 'collections' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Bộ sưu tập ({collections.length})
+            </button>
+          </div>
+
+          {activeTab === 'blocks' && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setIsCreateBlockModalOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+              className="text-xs"
+            >
+              Tạo Khối Mới
+            </Button>
+          )}
+
+          {activeTab === 'collections' && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setIsCreateColModalOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+              className="text-xs"
+            >
+              Tạo Bộ Sưu Tập
+            </Button>
+          )}
         </div>
       </div>
 
@@ -300,41 +293,81 @@ export const FormLibraryPage: React.FC = () => {
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
           <input
             type="text"
-            placeholder="Tìm mẫu biểu mẫu theo từ khóa (WASH, Dinh dưỡng, Nông nghiệp, Bão lũ...)..."
+            placeholder={
+              activeTab === 'templates' 
+                ? 'Tìm mẫu theo từ khóa (WASH, Nông nghiệp, Sức khỏe, Bão lũ...)...' 
+                : activeTab === 'blocks'
+                ? 'Tìm khối câu hỏi (GPS, Chủ hộ, Consent, Sinh khối...)...'
+                : 'Tìm kiếm bộ sưu tập...'
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:bg-white text-xs"
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-slate-400 text-[11px] font-semibold whitespace-nowrap">Lĩnh vực:</span>
-          {['all', 'wash', 'agriculture', 'health', 'emergency', 'demographics'].map((cat) => (
+        {activeTab === 'templates' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <span className="text-slate-400 text-[11px] font-semibold whitespace-nowrap">Lĩnh vực:</span>
+            {['all', 'wash', 'agriculture', 'health', 'emergency'].map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition ${
+                  selectedCategory === cat
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {cat === 'all' ? 'Tất cả' : cat === 'wash' ? 'WASH' : cat === 'agriculture' ? 'Nông nghiệp' : cat === 'health' ? 'Y tế' : 'Cứu trợ'}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeTab === 'blocks' && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <span className="text-slate-400 text-[11px] font-semibold whitespace-nowrap">Bộ sưu tập:</span>
             <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => setSelectedCollectionId('all')}
               className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                selectedCategory === cat
+                selectedCollectionId === 'all'
                   ? 'bg-primary-600 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {cat === 'all' ? 'Tất cả' : cat === 'wash' ? 'WASH' : cat === 'agriculture' ? 'Nông nghiệp' : cat === 'health' ? 'Y tế' : cat === 'emergency' ? 'Cứu trợ' : 'Nhân khẩu'}
+              Tất cả
             </button>
-          ))}
-        </div>
+            {collections.map(col => (
+              <button
+                key={col.id}
+                onClick={() => setSelectedCollectionId(col.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition ${
+                  selectedCollectionId === col.id
+                    ? 'bg-primary-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {col.name.split('(')[0].trim()}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Main Content Area */}
-      {activeTab === 'templates' ? (
+      {/* Main Tab Content */}
+      {isLoading ? (
+        <div className="py-16 text-center text-xs text-slate-400">Đang tải dữ liệu thư viện...</div>
+      ) : activeTab === 'templates' ? (
+        /* TEMPLATES TAB */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredTemplates.map((tmpl) => {
-            const Icon = tmpl.icon;
+            const Icon = getTemplateIcon(tmpl.category);
             return (
               <Card key={tmpl.id} className="flex flex-col justify-between hover:border-primary-300 hover:shadow-md transition">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="p-2.5 rounded-xl bg-primary-50 text-primary-600">
+                    <div className="p-2.5 rounded-xl bg-primary-50 text-primary-600 border border-primary-100">
                       <Icon className="w-5 h-5" />
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -384,42 +417,127 @@ export const FormLibraryPage: React.FC = () => {
             );
           })}
         </div>
-      ) : (
-        /* Question Blocks Area */
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {questionBlocks.map((block) => (
+      ) : activeTab === 'blocks' ? (
+        /* QUESTION BLOCKS TAB */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredBlocks.map((block) => (
             <Card key={block.id} className="flex flex-col justify-between hover:border-slate-300 transition">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="p-2 bg-slate-100 rounded-lg text-slate-700">
-                    <Layers className="w-4 h-4" />
-                  </span>
-                  <Badge variant="neutral">{block.category}</Badge>
+                  <div className="flex items-center gap-2">
+                    <span className="p-2 bg-slate-100 rounded-lg text-slate-700">
+                      <Layers className="w-4 h-4" />
+                    </span>
+                    <Badge variant="neutral">{block.category}</Badge>
+                    {block.isCustom && <Badge variant="warning">Tùy chỉnh</Badge>}
+                  </div>
+
+                  {block.isCustom && (
+                    <button
+                      onClick={() => handleDeleteBlock(block.id, block.title)}
+                      className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
+                      title="Xóa khối tùy chỉnh"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
+
                 <h3 className="font-bold text-sm text-slate-900">{block.title}</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">{block.description}</p>
+
+                {/* Tags */}
+                <div className="flex flex-wrap gap-1">
+                  {block.tags.map((tag, i) => (
+                    <span key={i} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Questions Preview in Card */}
                 <div className="space-y-1.5 pt-2">
-                  {block.questions.map((q, idx) => (
+                  {block.questions.slice(0, 3).map((q, idx) => (
                     <div key={idx} className="bg-slate-50 p-2 rounded text-[11px] text-slate-700 flex items-center justify-between">
-                      <span className="truncate max-w-[200px]">{q.label}</span>
-                      <span className="font-mono text-[10px] text-slate-400 bg-white px-1.5 py-0.2 rounded border">
+                      <span className="truncate max-w-[180px]">{q.label.vi || q.label.en || q.name}</span>
+                      <span className="font-mono text-[10px] text-slate-400 bg-white px-1.5 py-0.5 rounded border">
                         {q.type}
                       </span>
                     </div>
                   ))}
+                  {block.questions.length > 3 && (
+                    <div className="text-[10px] text-slate-400 text-center">
+                      + thêm {block.questions.length - 3} câu hỏi khác...
+                    </div>
+                  )}
                 </div>
               </div>
 
+              <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-500">{block.questionCount} câu</span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPreviewBlock(block)}
+                    className="text-xs px-2.5"
+                    leftIcon={<Eye className="w-3.5 h-3.5" />}
+                  >
+                    Xem chi tiết
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCopyBlockQuestions(block)}
+                    className="text-xs px-2"
+                    title="Sao chép cấu trúc JSON"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        /* COLLECTIONS TAB */
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {collections.map((col) => (
+            <Card key={col.id} className="flex flex-col justify-between hover:border-slate-300 transition">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span 
+                      className="w-3.5 h-3.5 rounded-full ring-2 ring-white shadow-xs" 
+                      style={{ backgroundColor: col.color }} 
+                    />
+                    <Folder className="w-4 h-4 text-slate-600" />
+                  </div>
+                  <button
+                    onClick={() => handleDeleteCollection(col.id, col.name)}
+                    className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
+                    title="Xóa bộ sưu tập"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <h3 className="font-bold text-sm text-slate-900">{col.name}</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">{col.description}</p>
+              </div>
+
               <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs text-slate-500">{block.questionCount} trường dữ liệu</span>
+                <span className="text-xs text-slate-500">{col.blockCount} khối câu hỏi</span>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => handleCopyBlock(block)}
-                  leftIcon={<Copy className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    setSelectedCollectionId(col.id);
+                    setActiveTab('blocks');
+                  }}
                   className="text-xs"
                 >
-                  Sao chép khối
+                  Xem các khối
                 </Button>
               </div>
             </Card>
@@ -427,26 +545,33 @@ export const FormLibraryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Xem Trước Mẫu (Preview Template Modal) */}
+      {/* MODAL 1: PREVIEW TEMPLATE */}
       <Modal
         isOpen={!!selectedTemplate && !isUseModalOpen}
         onClose={() => setSelectedTemplate(null)}
         title={selectedTemplate?.title || 'Xem trước mẫu biểu mẫu'}
         description={`Phiên bản ${selectedTemplate?.version} • Gồm ${selectedTemplate?.questionCount} câu hỏi chuẩn hóa`}
+        maxWidth="xl"
       >
         {selectedTemplate && (
-          <div className="space-y-4">
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs text-slate-600">
+          <div className="space-y-4 text-xs">
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-600">
               {selectedTemplate.description}
             </div>
 
-            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-              <span className="text-xs font-semibold text-slate-700 block">Danh sách các câu hỏi tiêu biểu:</span>
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              <span className="font-semibold text-slate-700 block">Cấu trúc các câu hỏi chi tiết:</span>
               {selectedTemplate.questions.map((q, idx) => (
-                <div key={idx} className="bg-white p-3 rounded-lg border border-slate-200 text-xs flex items-center justify-between gap-2 shadow-2xs">
-                  <div>
-                    <span className="font-bold text-slate-900 block">{q.label}</span>
-                    <span className="font-mono text-[10px] text-slate-400">${`{${q.name}}`}</span>
+                <div key={idx} className="bg-white p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 shadow-2xs">
+                  <div className="space-y-1">
+                    <span className="font-bold text-slate-900 block">{q.label.vi || q.label.en}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] text-slate-400">${`{${q.name}}`}</span>
+                      {q.required && <Badge variant="danger" size="sm">Bắt buộc</Badge>}
+                      {q.constraint && <Badge variant="warning" size="sm">Val: {q.constraint}</Badge>}
+                      {q.relevant && <Badge variant="info" size="sm">Skip: {q.relevant}</Badge>}
+                      {q.calculation && <Badge variant="success" size="sm">Calc: {q.calculation}</Badge>}
+                    </div>
                   </div>
                   <Badge variant="neutral">{q.type}</Badge>
                 </div>
@@ -472,32 +597,78 @@ export const FormLibraryPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Modal Khởi Tạo Dự Án Từ Mẫu (Use Template Modal) */}
+      {/* MODAL 2: PREVIEW QUESTION BLOCK */}
+      <Modal
+        isOpen={!!previewBlock}
+        onClose={() => setPreviewBlock(null)}
+        title={previewBlock?.title || 'Chi tiết khối câu hỏi'}
+        description={`Lĩnh vực: ${previewBlock?.category} • Gồm ${previewBlock?.questionCount} câu hỏi`}
+        maxWidth="lg"
+      >
+        {previewBlock && (
+          <div className="space-y-4 text-xs">
+            <p className="text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              {previewBlock.description}
+            </p>
+
+            <div className="space-y-2 max-h-72 overflow-y-auto">
+              <span className="font-semibold text-slate-700 block">Các câu hỏi trong khối:</span>
+              {previewBlock.questions.map((q, idx) => (
+                <div key={idx} className="bg-white p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2 shadow-2xs">
+                  <div>
+                    <span className="font-bold text-slate-900 block">{q.label.vi || q.label.en}</span>
+                    <span className="font-mono text-[10px] text-slate-400">${`{${q.name}}`}</span>
+                  </div>
+                  <Badge variant="neutral">{q.type}</Badge>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button variant="outline" onClick={() => setPreviewBlock(null)}>
+                Đóng
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  handleCopyBlockQuestions(previewBlock);
+                  setPreviewBlock(null);
+                }}
+                leftIcon={<Copy className="w-4 h-4" />}
+              >
+                Sao chép khối
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* MODAL 3: USE TEMPLATE TO CREATE PROJECT */}
       <Modal
         isOpen={isUseModalOpen}
         onClose={() => setIsUseModalOpen(false)}
         title="Khởi tạo Dự án từ Mẫu Biểu mẫu"
-        description="Toàn bộ cấu trúc câu hỏi, danh sách lựa chọn và logic sẽ được sao chép vào dự án mới"
+        description="Toàn bộ cấu trúc câu hỏi, danh mục lựa chọn và logic sẽ được sao chép vào dự án mới"
       >
-        <form onSubmit={handleCreateFromTemplate} className="space-y-4">
+        <form onSubmit={handleCreateFromTemplate} className="space-y-4 text-xs">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Tên dự án mới *</label>
+            <label className="block font-semibold text-slate-700 mb-1">Tên dự án mới *</label>
             <input
               type="text"
               required
               value={newProjectTitle}
               onChange={(e) => setNewProjectTitle(e.target.value)}
-              className="mt-1 w-full text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
             />
           </div>
 
-          <div className="bg-primary-50 p-3 rounded-xl border border-primary-200 text-xs text-primary-800 space-y-1">
+          <div className="bg-primary-50 p-3.5 rounded-xl border border-primary-200 text-primary-900 space-y-1">
             <div className="font-bold flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-primary-600" /> Mẫu được áp dụng:
             </div>
-            <p>{selectedTemplate?.title}</p>
-            <span className="text-[11px] text-primary-600 font-medium block">
-              Dự án sẽ được gán vào tổ chức: <strong>{currentOrg?.name || 'Tổ chức mặc định'}</strong>
+            <p className="font-semibold">{selectedTemplate?.title}</p>
+            <span className="text-[11px] text-primary-700 block">
+              Dự án sẽ được gán vào tổ chức: <strong>{currentOrg?.name || 'Munashi Research Group'}</strong>
             </span>
           </div>
 
@@ -505,8 +676,132 @@ export const FormLibraryPage: React.FC = () => {
             <Button type="button" variant="outline" onClick={() => setIsUseModalOpen(false)}>
               Hủy
             </Button>
-            <Button type="submit" variant="primary" isLoading={isCreating}>
-              Khởi tạo và mở Form Builder
+            <Button type="submit" variant="primary" isLoading={isCreatingProject} leftIcon={<FolderPlus className="w-4 h-4" />}>
+              Khởi tạo và Mở Dự án
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* MODAL 4: CREATE COLLECTION */}
+      <Modal
+        isOpen={isCreateColModalOpen}
+        onClose={() => setIsCreateColModalOpen(false)}
+        title="Tạo Bộ sưu tập Khối Câu hỏi Mới"
+        description="Tổ chức các khối câu hỏi dùng chung theo chủ đề hoặc quy chuẩn ngành"
+      >
+        <form onSubmit={handleCreateCollection} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Tên bộ sưu tập *</label>
+            <input
+              type="text"
+              required
+              placeholder="Ví dụ: Chỉ tiêu Y tế Dự phòng Quốc gia"
+              value={newColName}
+              onChange={(e) => setNewColName(e.target.value)}
+              className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Mô tả mục đích</label>
+            <textarea
+              rows={2}
+              placeholder="Mô tả phạm vi áp dụng..."
+              value={newColDesc}
+              onChange={(e) => setNewColDesc(e.target.value)}
+              className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Màu sắc nhận diện</label>
+            <div className="flex items-center gap-3">
+              {['#0284c7', '#16a34a', '#d97706', '#9333ea', '#e11d48'].map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => setNewColColor(color)}
+                  className={`w-7 h-7 rounded-full border-2 transition ${
+                    newColColor === color ? 'border-slate-900 scale-110' : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button type="button" variant="outline" onClick={() => setIsCreateColModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary">
+              Tạo bộ sưu tập
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* MODAL 5: CREATE CUSTOM QUESTION BLOCK */}
+      <Modal
+        isOpen={isCreateBlockModalOpen}
+        onClose={() => setIsCreateBlockModalOpen(false)}
+        title="Tạo Khối Câu hỏi Tùy chỉnh"
+        description="Lưu khối câu hỏi vào thư viện để tái sử dụng nhanh chóng trong Form Builder"
+      >
+        <form onSubmit={handleCreateCustomBlock} className="space-y-4 text-xs">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Tiêu đề khối câu hỏi *</label>
+            <input
+              type="text"
+              required
+              placeholder="Ví dụ: Khối Mã Theo Dõi & Nhận Dạng QR"
+              value={newBlockTitle}
+              onChange={(e) => setNewBlockTitle(e.target.value)}
+              className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Lĩnh vực / Phân loại</label>
+              <input
+                type="text"
+                placeholder="Vị trí, Định danh, Kỹ thuật..."
+                value={newBlockCategory}
+                onChange={(e) => setNewBlockCategory(e.target.value)}
+                className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Thẻ từ khóa (cách nhau dấu phẩy)</label>
+              <input
+                type="text"
+                placeholder="QR, Định danh, Mã số..."
+                value={newBlockTags}
+                onChange={(e) => setNewBlockTags(e.target.value)}
+                className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Mô tả khối</label>
+            <textarea
+              rows={2}
+              placeholder="Mô tả ý nghĩa của các trường câu hỏi này..."
+              value={newBlockDesc}
+              onChange={(e) => setNewBlockDesc(e.target.value)}
+              className="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-primary-500"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button type="button" variant="outline" onClick={() => setIsCreateBlockModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary">
+              Lưu vào Thư viện
             </Button>
           </div>
         </form>

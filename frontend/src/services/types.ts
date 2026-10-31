@@ -1,7 +1,9 @@
 import { 
   User, Organization, Project, FormSchema, Question, Submission, 
   ValidationStatus, WebhookConfig, WebhookDelivery, AiProcessingJob, 
-  AuditLog, SystemMetrics, ApiToken, ProjectCollaborator
+  AuditLog, SystemMetrics, ApiToken, ProjectCollaborator,
+  LibraryQuestionBlock, LibraryTemplate, LibraryCollection,
+  DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult
 } from '../types';
 
 // ==============================================================================
@@ -49,7 +51,8 @@ export interface IFormService {
   reorderQuestions(projectId: string, questionIds: string[]): Promise<void>;
   deployForm(projectId: string, versionTag: string, notes?: string): Promise<FormSchema>;
   validateSchema(schema: FormSchema): Promise<{ valid: boolean; errors: string[] }>;
-  importXlsform(projectId: string, file: File): Promise<{ success: boolean; questionCount: number; message: string }>;
+  importXlsform(projectId: string, fileData: string | File, mode: 'replace' | 'append'): Promise<XlsformImportResult>;
+  exportXlsform(projectId: string, format: 'xlsx' | 'xml' | 'json'): Promise<{ downloadUrl: string; fileName: string; content?: string }>;
 }
 
 export interface ISubmissionService {
@@ -101,5 +104,26 @@ export interface IAuditService {
 
 export interface IAdminService {
   getSystemMetrics(): Promise<SystemMetrics>;
+}
+
+export interface ILibraryService {
+  getTemplates(category?: string, search?: string): Promise<LibraryTemplate[]>;
+  getBlocks(collectionId?: string, search?: string): Promise<LibraryQuestionBlock[]>;
+  getCollections(): Promise<LibraryCollection[]>;
+  createCollection(name: string, description: string, color?: string): Promise<LibraryCollection>;
+  deleteCollection(id: string): Promise<void>;
+  saveCustomBlock(block: Omit<LibraryQuestionBlock, 'id' | 'createdAt'>): Promise<LibraryQuestionBlock>;
+  deleteCustomBlock(id: string): Promise<void>;
+}
+
+export interface IAttachmentService {
+  getAttachments(projectId: string): Promise<DynamicDataAttachment[]>;
+  createAttachment(attachment: Omit<DynamicDataAttachment, 'id' | 'lastSyncedAt' | 'syncStatus'>): Promise<DynamicDataAttachment>;
+  deleteAttachment(projectId: string, attachmentId: string): Promise<void>;
+  syncAttachment(projectId: string, attachmentId: string): Promise<DynamicDataAttachment>;
+  testPulldataLookup(attachmentId: string, keyValue: string): Promise<{ found: boolean; rowData?: Record<string, any>; xpathExpression: string }>;
+  getStaticMedia(projectId: string): Promise<StaticMediaAttachment[]>;
+  uploadStaticMedia(projectId: string, fileName: string, fileType: string, fileSize: number): Promise<StaticMediaAttachment>;
+  deleteStaticMedia(projectId: string, mediaId: string): Promise<void>;
 }
 

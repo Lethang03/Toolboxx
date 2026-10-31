@@ -284,3 +284,94 @@ export interface SystemMetrics {
   memoryUsagePercent: number;
 }
 
+// ------------------------------------------------------------------------------
+// FORM LIBRARY & COLLECTIONS TYPES (MODULE C)
+// ------------------------------------------------------------------------------
+
+export interface LibraryQuestionBlock {
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  questionCount: number;
+  tags: string[];
+  isCustom?: boolean;
+  collectionId?: string;
+  createdAt?: string;
+  questions: Question[];
+  choiceLists?: Record<string, ChoiceOption[]>;
+}
+
+export interface LibraryTemplate {
+  id: string;
+  title: string;
+  category: 'wash' | 'agriculture' | 'health' | 'emergency' | 'demographics' | 'forestry' | 'other';
+  sectorLabel: string;
+  iconName: string;
+  description: string;
+  questionCount: number;
+  languages: string[];
+  version: string;
+  downloads: number;
+  questions: Question[];
+  choiceLists?: Record<string, ChoiceOption[]>;
+}
+
+export interface LibraryCollection {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  blockCount: number;
+  createdAt: string;
+}
+
+// ------------------------------------------------------------------------------
+// DYNAMIC DATA ATTACHMENTS & MEDIA TYPES (MODULE E)
+// ------------------------------------------------------------------------------
+
+export type AttachmentSyncStatus = 'synced' | 'pending_sync' | 'out_of_sync' | 'error';
+
+export interface DynamicDataAttachment {
+  id: string;
+  projectId: string;
+  name: string; // e.g. "enterprises.csv"
+  sourceProjectId: string;
+  sourceProjectTitle?: string;
+  exportFormat: 'csv' | 'geojson' | 'xml';
+  selectedFields: string[];
+  keyField: string;
+  autoSync: boolean;
+  recordCount: number;
+  syncStatus: AttachmentSyncStatus;
+  lastSyncedAt: string;
+  syncError?: string;
+}
+
+export interface StaticMediaAttachment {
+  id: string;
+  projectId: string;
+  fileName: string;
+  fileSize: number;
+  fileType: 'csv' | 'xml' | 'geojson' | 'image' | 'audio' | 'other';
+  uploadedAt: string;
+  uploadedBy: string;
+  url: string;
+}
+
+// ------------------------------------------------------------------------------
+// XLSFORM IMPORT / EXPORT TYPES (MODULE D)
+// ------------------------------------------------------------------------------
+
+export interface XlsformImportResult {
+  valid: boolean;
+  surveyTitle: string;
+  questionCount: number;
+  choiceListCount: number;
+  questions: Question[];
+  choiceLists: Record<string, ChoiceOption[]>;
+  warnings: string[];
+  errors: string[];
+}
+
+

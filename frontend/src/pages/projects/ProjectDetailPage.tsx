@@ -6,7 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import { 
   ArrowLeft, LayoutDashboard, Edit3, Table, MapPin, 
   BarChart3, Download, Users, Webhook, Sparkles, 
-  ExternalLink, Share2, Globe 
+  ExternalLink, Share2, Globe, Link2 
 } from 'lucide-react';
 import { Badge, Button } from '../../components/ui';
 
@@ -20,6 +20,7 @@ import { DownloadsTab } from '../../components/project-tabs/DownloadsTab';
 import { SharingTab } from '../../components/project-tabs/SharingTab';
 import { WebhooksTab } from '../../components/project-tabs/WebhooksTab';
 import { AiStudioTab } from '../../components/project-tabs/AiStudioTab';
+import { DataAttachmentsTab } from '../../components/project-tabs/DataAttachmentsTab';
 
 export const ProjectDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -65,6 +66,7 @@ export const ProjectDetailPage: React.FC = () => {
     { id: 'map', label: 'Bản đồ GPS', icon: MapPin },
     { id: 'reports', label: 'Thống kê', icon: BarChart3 },
     { id: 'downloads', label: 'Tải về & Xuất', icon: Download },
+    { id: 'attachments', label: 'Dữ liệu Đính kèm', icon: Link2 },
     { id: 'sharing', label: 'Phân quyền', icon: Users },
     { id: 'webhooks', label: 'Webhooks', icon: Webhook },
     { id: 'ai', label: 'AI Studio', icon: Sparkles },
@@ -180,6 +182,8 @@ export const ProjectDetailPage: React.FC = () => {
       {activeTab === 'reports' && <ReportsTab project={project} />}
 
       {activeTab === 'downloads' && <DownloadsTab project={project} />}
+
+      {activeTab === 'attachments' && <DataAttachmentsTab project={project} schema={schema} />}
 
       {activeTab === 'sharing' && <SharingTab project={project} />}
 

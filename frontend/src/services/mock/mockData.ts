@@ -1,6 +1,7 @@
 import { 
   User, Organization, Project, FormSchema, Submission, 
-  WebhookConfig, WebhookDelivery, AiProcessingJob, AuditLog, SystemMetrics, ApiToken
+  WebhookConfig, WebhookDelivery, AiProcessingJob, AuditLog, SystemMetrics, ApiToken,
+  LibraryQuestionBlock, LibraryTemplate, LibraryCollection, DynamicDataAttachment, StaticMediaAttachment
 } from '../../types';
 
 // ==============================================================================
@@ -1002,8 +1003,310 @@ export const initialApiTokens: ApiToken[] = [
 ];
 
 // ------------------------------------------------------------------------------
-// GETTER & SETTER HELPERS FOR REACTIVITY
+// INITIAL FORM LIBRARY DATA (MODULE C)
 // ------------------------------------------------------------------------------
+
+export const initialLibraryCollections: LibraryCollection[] = [
+  {
+    id: 'col-un',
+    name: 'Bộ Câu hỏi Chuẩn Liên Hợp Quốc (UN / WHO / UNICEF)',
+    description: 'Tập hợp các module câu hỏi chuẩn hóa toàn cầu về WASH, y tế, dinh dưỡng và nhân trắc học.',
+    color: '#0284c7', // Sky
+    blockCount: 4,
+    createdAt: '2026-01-15T08:00:00Z',
+  },
+  {
+    id: 'col-vn',
+    name: 'Chỉ tiêu Nông thôn Mới & Dân tộc Thiểu số Việt Nam',
+    description: 'Chỉ số thu nhập hộ, nhà ở, đất sản xuất nông nghiệp và văn hóa bản địa theo Quyết định 263/QĐ-TTg.',
+    color: '#16a34a', // Emerald
+    blockCount: 3,
+    createdAt: '2026-03-20T10:30:00Z',
+  },
+  {
+    id: 'col-eco',
+    name: 'Đo đạc Tài nguyên Rừng & Đất đai (Forestry & Ecology)',
+    description: 'Chỉ tiêu trữ lượng các-bon, độ tàn che, sinh khối cây đứng và suy thoái rừng Tây Nguyên.',
+    color: '#d97706', // Amber
+    blockCount: 2,
+    createdAt: '2026-05-10T14:15:00Z',
+  },
+];
+
+export const initialLibraryBlocks: LibraryQuestionBlock[] = [
+  {
+    id: 'block-gps',
+    title: 'Khối Tọa độ GPS & Định vị Thực địa',
+    category: 'Vị trí GIS',
+    description: 'Thu thập tọa độ vĩ độ/kinh độ, độ cao và bán kính chính xác kèm bản đồ vệ tinh.',
+    questionCount: 2,
+    tags: ['GPS', 'Geopoint', 'Bản đồ', 'GIS'],
+    collectionId: 'col-un',
+    createdAt: '2026-01-16T09:00:00Z',
+    questions: [
+      { id: 'lib-q-1', name: 'site_gps', type: 'geopoint', label: { vi: 'Tọa độ GPS điểm khảo sát thực địa', en: 'Site GPS Coordinates' }, required: true, order: 1 },
+      { id: 'lib-q-2', name: 'gps_altitude', type: 'decimal', label: { vi: 'Độ cao so với mặt nước biển (mét)', en: 'Altitude (meters)' }, required: false, order: 2 },
+    ],
+  },
+  {
+    id: 'block-head',
+    title: 'Khối Thông tin Chủ hộ & Nhân khẩu',
+    category: 'Nhân khẩu',
+    description: 'Ghi nhận họ tên, CCCD/CMND, giới tính, năm sinh và số điện thoại liên lạc.',
+    questionCount: 4,
+    tags: ['Chủ hộ', 'Nhân khẩu', 'Dân sinh'],
+    collectionId: 'col-vn',
+    createdAt: '2026-03-21T11:00:00Z',
+    choiceLists: {
+      gender_list: [
+        { id: 'cg-1', name: 'male', label: { vi: 'Nam', en: 'Male' } },
+        { id: 'cg-2', name: 'female', label: { vi: 'Nữ', en: 'Female' } },
+        { id: 'cg-3', name: 'other', label: { vi: 'Khác', en: 'Other' } },
+      ],
+    },
+    questions: [
+      { id: 'lib-q-3', name: 'head_name', type: 'text', label: { vi: 'Họ và tên chủ hộ gia đình', en: 'Household Head Full Name' }, required: true, order: 1 },
+      { id: 'lib-q-4', name: 'head_gender', type: 'select_one', choiceListName: 'gender_list', label: { vi: 'Giới tính chủ hộ', en: 'Gender of Head' }, required: true, order: 2 },
+      { id: 'lib-q-5', name: 'head_age', type: 'integer', label: { vi: 'Tuổi của chủ hộ', en: 'Age of Head' }, constraint: '. >= 18 and . <= 120', constraintMessage: { vi: 'Tuổi từ 18-120', en: 'Age 18-120' }, required: true, order: 3 },
+      { id: 'lib-q-6', name: 'phone_number', type: 'text', label: { vi: 'Số điện thoại liên lạc', en: 'Phone Number' }, required: false, order: 4 },
+    ],
+  },
+  {
+    id: 'block-consent',
+    title: 'Khối Cam kết & Đồng ý Tham gia (Consent)',
+    category: 'Pháp lý & Đạo đức',
+    description: 'Đoạn ghi chú quyền bảo mật thông tin và ô tick xác nhận đồng ý phỏng vấn.',
+    questionCount: 2,
+    tags: ['Consent', 'Đạo đức', 'Bảo mật'],
+    collectionId: 'col-un',
+    createdAt: '2026-01-20T14:00:00Z',
+    questions: [
+      { id: 'lib-q-7', name: 'consent_note', type: 'note', label: { vi: 'Lời cam kết: Mọi thông tin cung cấp sẽ được bảo mật tuyệt đối theo chuẩn bảo vệ dữ liệu cá nhân.', en: 'Consent Statement: All data provided will remain strictly confidential.' }, required: false, order: 1 },
+      { id: 'lib-q-8', name: 'consent_agreed', type: 'acknowledge', label: { vi: 'Tôi xác nhận người được phỏng vấn đã nghe rõ và đồng ý tham gia khảo sát', en: 'Respondent acknowledges and agrees to participate' }, required: true, order: 2 },
+    ],
+  },
+  {
+    id: 'block-wash',
+    title: 'Khối Tiếp cận Nước sạch & Nhà tiêu (WASH)',
+    category: 'WASH',
+    description: 'Nguồn nước sinh hoạt gia đình và tình trạng tiếp cận nhà tiêu hợp vệ sinh.',
+    questionCount: 2,
+    tags: ['WASH', 'Nước sạch', 'Vệ sinh'],
+    collectionId: 'col-un',
+    createdAt: '2026-02-10T10:00:00Z',
+    choiceLists: {
+      water_type: [
+        { id: 'cwt-1', name: 'tap', label: { vi: 'Nước máy công cộng', en: 'Piped Water' } },
+        { id: 'cwt-2', name: 'well', label: { vi: 'Giếng khoan / đào', en: 'Well' } },
+        { id: 'cwt-3', name: 'stream', label: { vi: 'Nước sông suối tự nhiên', en: 'Stream' } },
+      ],
+      latrine_type: [
+        { id: 'clt-1', name: 'flush', label: { vi: 'Nhà tiêu tự hoại hợp vệ sinh', en: 'Flush Latrine' } },
+        { id: 'clt-2', name: 'pit', label: { vi: 'Nhà tiêu đào hố đơn sơ', en: 'Pit Latrine' } },
+        { id: 'clt-3', name: 'none', label: { vi: 'Không có nhà tiêu', en: 'No Latrine' } },
+      ],
+    },
+    questions: [
+      { id: 'lib-q-9', name: 'water_source', type: 'select_one', choiceListName: 'water_type', label: { vi: 'Nguồn nước sinh hoạt chính của gia đình', en: 'Primary Household Drinking Water Source' }, required: true, order: 1 },
+      { id: 'lib-q-10', name: 'latrine_facility', type: 'select_one', choiceListName: 'latrine_type', label: { vi: 'Loại công trình vệ sinh hộ gia đình đang sử dụng', en: 'Type of Sanitation Facility' }, required: true, order: 2 },
+    ],
+  },
+  {
+    id: 'block-forestry',
+    title: 'Khối Đo đạc Sinh thái Rừng (Forestry)',
+    category: 'Lâm nghiệp',
+    description: 'Độ che phủ tán rừng và ước tính sinh khối trên mặt đất.',
+    questionCount: 2,
+    tags: ['Rừng', 'Sinh thái', 'Sinh khối'],
+    collectionId: 'col-eco',
+    createdAt: '2026-05-12T16:00:00Z',
+    questions: [
+      { id: 'lib-q-11', name: 'forest_canopy', type: 'decimal', label: { vi: 'Độ che phủ của tán rừng (%)', en: 'Forest Canopy Cover (%)' }, required: true, constraint: '. >= 0 and . <= 100', constraintMessage: { vi: 'Độ che phủ từ 0 đến 100%', en: 'Canopy must be 0-100%' }, order: 1 },
+      { id: 'lib-q-12', name: 'biomass_calc', type: 'calculate', calculation: '${forest_canopy} * 1.85', label: { vi: 'Ước tính sinh khối trên mặt đất (Tấn/ha)', en: 'Estimated Aboveground Biomass (t/ha)' }, required: false, order: 2 },
+    ],
+  },
+];
+
+export const initialLibraryTemplates: LibraryTemplate[] = [
+  {
+    id: 'tmpl-wash-1',
+    title: 'Đánh giá Tiếp cận Nước sạch & Vệ sinh Môi trường (WASH Survey)',
+    category: 'wash',
+    sectorLabel: 'Nước sạch & Vệ sinh (WASH)',
+    iconName: 'Droplets',
+    description: 'Mẫu chuẩn đánh giá nguồn nước sinh hoạt, chất lượng giếng đào/khoan, công trình nhà tiêu và thói quen rửa tay bằng xà phòng theo khuyến nghị WHO/UNICEF.',
+    questionCount: 6,
+    languages: ['vi', 'en'],
+    version: 'v2.1',
+    downloads: 480,
+    choiceLists: {
+      water_primary: [
+        { id: 'cp-1', name: 'tap', label: { vi: 'Nước máy công cộng', en: 'Piped Water' } },
+        { id: 'cp-2', name: 'well', label: { vi: 'Giếng khoan / đào', en: 'Well' } },
+        { id: 'cp-3', name: 'bottled', label: { vi: 'Nước đóng bình', en: 'Bottled Water' } },
+      ],
+      yes_no: [
+        { id: 'yn-1', name: 'yes', label: { vi: 'Có', en: 'Yes' } },
+        { id: 'yn-2', name: 'no', label: { vi: 'Không', en: 'No' } },
+      ],
+    },
+    questions: [
+      { id: 'tq-1', name: 'water_source_primary', type: 'select_one', choiceListName: 'water_primary', label: { vi: '1. Nguồn nước uống chính của gia đình trong mùa khô', en: '1. Primary dry-season drinking water source' }, required: true, order: 1 },
+      { id: 'tq-2', name: 'water_collection_time', type: 'integer', label: { vi: '2. Thời gian đi lấy nước cả đi lẫn về (phút)', en: '2. Round-trip water fetching duration (minutes)' }, constraint: '. >= 0 and . <= 360', required: true, order: 2 },
+      { id: 'tq-3', name: 'latrine_available', type: 'select_one', choiceListName: 'yes_no', label: { vi: '3. Hộ gia đình có công trình nhà tiêu hợp vệ sinh không?', en: '3. Does household have access to hygienic latrine?' }, required: true, order: 3 },
+      { id: 'tq-4', name: 'handwash_soap', type: 'select_one', choiceListName: 'yes_no', label: { vi: '4. Điểm rửa tay có sẵn nước và xà phòng sát khuẩn?', en: '4. Handwashing station has soap and water?' }, required: true, order: 4 },
+      { id: 'tq-5', name: 'gps_water_point', type: 'geopoint', label: { vi: '5. Tọa độ GPS nguồn nước tập trung', en: '5. Water point GPS coordinates' }, required: true, order: 5 },
+      { id: 'tq-6', name: 'survey_notes', type: 'text', label: { vi: '6. Ghi chú hiện trường của điều tra viên', en: '6. Field enumerator notes' }, required: false, order: 6 },
+    ],
+  },
+  {
+    id: 'tmpl-agri-1',
+    title: 'Khảo sát Nông hộ, Đất đai & An ninh Lương thực',
+    category: 'agriculture',
+    sectorLabel: 'Nông nghiệp & Nông thôn',
+    iconName: 'Sprout',
+    description: 'Điều tra cơ cấu diện tích canh tác, sản lượng cây trồng chủ lực (lúa, cà phê, hồ tiêu, sắn), kỹ thuật tưới và mức độ tiếp cận phân bón, thuốc BVTV.',
+    questionCount: 6,
+    languages: ['vi', 'en'],
+    version: 'v1.4',
+    downloads: 620,
+    choiceLists: {
+      crop_types: [
+        { id: 'ct-1', name: 'rice', label: { vi: 'Lúa nước', en: 'Paddy Rice' } },
+        { id: 'ct-2', name: 'coffee', label: { vi: 'Cà phê Robusta', en: 'Coffee' } },
+        { id: 'ct-3', name: 'pepper', label: { vi: 'Hồ tiêu', en: 'Pepper' } },
+      ],
+    },
+    questions: [
+      { id: 'tq-7', name: 'total_land_area', type: 'decimal', label: { vi: '1. Tổng diện tích đất nông nghiệp đang canh tác (m²)', en: '1. Total agricultural cultivated area (m²)' }, constraint: '. > 0', required: true, order: 1 },
+      { id: 'tq-8', name: 'primary_crop', type: 'select_one', choiceListName: 'crop_types', label: { vi: '2. Cây trồng mang lại nguồn thu nhập chính', en: '2. Primary cash/staple crop' }, required: true, order: 2 },
+      { id: 'tq-9', name: 'annual_yield', type: 'decimal', label: { vi: '3. Sản lượng thu hoạch ước tính niên vụ vừa qua (tấn)', en: '3. Estimated harvest yield (tons)' }, required: true, order: 3 },
+      { id: 'tq-10', name: 'income_from_crop', type: 'calculate', calculation: '${annual_yield} * 15', label: { vi: '4. Doanh thu ước tính từ cây trồng chính (triệu VNĐ)', en: '4. Estimated crop income (mil VND)' }, required: false, order: 4 },
+      { id: 'tq-11', name: 'farm_location', type: 'geopoint', label: { vi: '5. Tọa độ GPS thửa đất canh tác chính', en: '5. Farm plot GPS coordinates' }, required: true, order: 5 },
+      { id: 'tq-12', name: 'farm_photo', type: 'image', label: { vi: '6. Chụp ảnh quang cảnh đồng ruộng / rẫy', en: '6. Photo of field plot' }, required: false, order: 6 },
+    ],
+  },
+  {
+    id: 'tmpl-health-1',
+    title: 'Tầm soát Dinh dưỡng & Sức khỏe Trẻ em Dưới 5 Tuổi',
+    category: 'health',
+    sectorLabel: 'Y tế & Dinh dưỡng',
+    iconName: 'HeartPulse',
+    description: 'Bộ công cụ nhân trắc học đo chiều cao, cân nặng, vòng cánh tay (MUAC), tiền sử tiêm chủng mở rộng và các đợt ốm trong 2 tuần qua.',
+    questionCount: 5,
+    languages: ['vi', 'en'],
+    version: 'v3.0',
+    downloads: 310,
+    choiceLists: {
+      child_gender: [
+        { id: 'cg-1', name: 'male', label: { vi: 'Nam', en: 'Male' } },
+        { id: 'cg-2', name: 'female', label: { vi: 'Nữ', en: 'Female' } },
+      ],
+    },
+    questions: [
+      { id: 'tq-13', name: 'child_dob', type: 'date', label: { vi: '1. Ngày tháng năm sinh của trẻ', en: '1. Child date of birth' }, required: true, order: 1 },
+      { id: 'tq-14', name: 'child_gender', type: 'select_one', choiceListName: 'child_gender', label: { vi: '2. Giới tính của trẻ', en: '2. Child gender' }, required: true, order: 2 },
+      { id: 'tq-15', name: 'weight_kg', type: 'decimal', label: { vi: '3. Cân nặng của trẻ (kg)', en: '3. Child weight (kg)' }, constraint: '. >= 1.5 and . <= 40', required: true, order: 3 },
+      { id: 'tq-16', name: 'height_cm', type: 'decimal', label: { vi: '4. Chiều cao / Chiều dài nằm (cm)', en: '4. Child height / length (cm)' }, constraint: '. >= 40 and . <= 140', required: true, order: 4 },
+      { id: 'tq-17', name: 'muac_mm', type: 'integer', label: { vi: '5. Vòng cánh tay MUAC (mm)', en: '5. Mid-Upper Arm Circumference (mm)' }, constraint: '. >= 80 and . <= 220', required: true, order: 5 },
+    ],
+  },
+  {
+    id: 'tmpl-emer-1',
+    title: 'Đánh giá Nhanh Thiệt hại Bão lũ & Nhu cầu Cứu trợ Khẩn cấp',
+    category: 'emergency',
+    sectorLabel: 'Cứu trợ Khẩn cấp',
+    iconName: 'ShieldAlert',
+    description: 'Mẫu đánh giá cấp bách đa ngành sau thiên tai: mức độ hư hỏng nhà ở, mất mát lương thực, nước sạch, thuốc men và hỗ trợ tài chính cần ưu tiên.',
+    questionCount: 5,
+    languages: ['vi', 'en'],
+    version: 'v1.1',
+    downloads: 540,
+    choiceLists: {
+      damage_level: [
+        { id: 'dl-1', name: 'complete', label: { vi: 'Sập đổ hoàn toàn (>70%)', en: 'Completely Destroyed' } },
+        { id: 'dl-2', name: 'severe', label: { vi: 'Hư hỏng rất nặng (50-70%)', en: 'Severely Damaged' } },
+        { id: 'dl-3', name: 'partial', label: { vi: 'Hư hỏng nhẹ (10-30%)', en: 'Partially Damaged' } },
+      ],
+    },
+    questions: [
+      { id: 'tq-18', name: 'house_damage_level', type: 'select_one', choiceListName: 'damage_level', label: { vi: '1. Mức độ hư hỏng của công trình nhà ở', en: '1. Housing damage severity' }, required: true, order: 1 },
+      { id: 'tq-19', name: 'displaced_count', type: 'integer', label: { vi: '2. Số nhân khẩu phải sơ tán khỏi nơi cư trú', en: '2. Displaced persons count' }, constraint: '. >= 0', required: true, order: 2 },
+      { id: 'tq-20', name: 'food_days_left', type: 'integer', label: { vi: '3. Lương thực dự trữ còn đủ sử dụng trong bao nhiêu ngày?', en: '3. Remaining days of food stock' }, constraint: '. >= 0', required: true, order: 3 },
+      { id: 'tq-21', name: 'damage_photo', type: 'image', label: { vi: '4. Chụp ảnh hiện trường thiệt hại', en: '4. Photo of damage evidence' }, required: true, order: 4 },
+      { id: 'tq-22', name: 'gps_damage_site', type: 'geopoint', label: { vi: '5. Tọa độ GPS địa điểm bị ảnh hưởng', en: '5. Damage site GPS coordinates' }, required: true, order: 5 },
+    ],
+  },
+];
+
+// ------------------------------------------------------------------------------
+// INITIAL DYNAMIC DATA ATTACHMENTS & MEDIA (MODULE E)
+// ------------------------------------------------------------------------------
+
+export const initialDataAttachments: DynamicDataAttachment[] = [
+  {
+    id: 'att-1',
+    projectId: 'proj-1',
+    name: 'enterprises.csv',
+    sourceProjectId: 'proj-2',
+    sourceProjectTitle: 'Phiếu Điều tra Cơ sở Sản xuất & Doanh nghiệp 2026',
+    exportFormat: 'csv',
+    selectedFields: ['_id', 'biz_name', 'biz_sector', 'monthly_revenue'],
+    keyField: '_id',
+    autoSync: true,
+    recordCount: 14,
+    syncStatus: 'synced',
+    lastSyncedAt: '2026-10-31T12:00:00Z',
+  },
+  {
+    id: 'att-2',
+    projectId: 'proj-3',
+    name: 'households_register.csv',
+    sourceProjectId: 'proj-1',
+    sourceProjectTitle: 'Khảo sát Nông nghiệp & Dân sinh Gia Lai 2026',
+    exportFormat: 'csv',
+    selectedFields: ['_id', 'surveyor_name', 'household_head', 'gps_location'],
+    keyField: '_id',
+    autoSync: true,
+    recordCount: 48,
+    syncStatus: 'synced',
+    lastSyncedAt: '2026-10-31T14:30:00Z',
+  },
+];
+
+export const initialStaticMedia: StaticMediaAttachment[] = [
+  {
+    id: 'med-1',
+    projectId: 'proj-1',
+    fileName: 'communes_gia_lai.csv',
+    fileSize: 14500,
+    fileType: 'csv',
+    uploadedAt: '2026-06-16T08:00:00Z',
+    uploadedBy: 'Lê Đức Thắng (Admin)',
+    url: '/media/communes_gia_lai.csv',
+  },
+  {
+    id: 'med-2',
+    projectId: 'proj-1',
+    fileName: 'vietnam_boundaries.geojson',
+    fileSize: 148900,
+    fileType: 'geojson',
+    uploadedAt: '2026-07-01T10:00:00Z',
+    uploadedBy: 'Lê Đức Thắng (Admin)',
+    url: '/media/vietnam_boundaries.geojson',
+  },
+  {
+    id: 'med-3',
+    projectId: 'proj-3',
+    fileName: 'species_identification_guide.pdf',
+    fileSize: 840000,
+    fileType: 'other',
+    uploadedAt: '2026-09-12T15:00:00Z',
+    uploadedBy: 'Trần Thị Thu Thảo',
+    url: '/media/species_guide.pdf',
+  },
+];
+
 
 export const MockStore = {
   getUsers: () => getStoredOr('users', initialUsers),
@@ -1058,4 +1361,27 @@ export const MockStore = {
 
   getApiTokens: () => getStoredOr('api_tokens', initialApiTokens),
   saveApiTokens: (tokens: ApiToken[]) => saveStored('api_tokens', tokens),
+
+  // Form Library (Module C)
+  getLibraryTemplates: () => getStoredOr('library_templates', initialLibraryTemplates),
+  saveLibraryTemplates: (tmpls: LibraryTemplate[]) => saveStored('library_templates', tmpls),
+
+  getLibraryBlocks: () => getStoredOr('library_blocks', initialLibraryBlocks),
+  saveLibraryBlocks: (blocks: LibraryQuestionBlock[]) => saveStored('library_blocks', blocks),
+
+  getLibraryCollections: () => getStoredOr('library_collections', initialLibraryCollections),
+  saveLibraryCollections: (cols: LibraryCollection[]) => saveStored('library_collections', cols),
+
+  // Data Attachments & Media (Module E)
+  getDataAttachments: (projectId?: string) => {
+    const all = getStoredOr('data_attachments', initialDataAttachments);
+    return projectId ? all.filter(a => a.projectId === projectId) : all;
+  },
+  saveDataAttachments: (attachments: DynamicDataAttachment[]) => saveStored('data_attachments', attachments),
+
+  getStaticMedia: (projectId?: string) => {
+    const all = getStoredOr('static_media', initialStaticMedia);
+    return projectId ? all.filter(m => m.projectId === projectId) : all;
+  },
+  saveStaticMedia: (media: StaticMediaAttachment[]) => saveStored('static_media', media),
 };
