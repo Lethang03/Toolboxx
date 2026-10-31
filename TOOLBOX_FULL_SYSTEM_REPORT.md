@@ -727,3 +727,122 @@ Chưa đóng hoàn toàn: HttpOnly refresh-cookie/CSRF lifecycle, brute-force lo
 ## 12. Next Batch recommendation
 
 Chưa tự động bắt đầu Batch 02. Trước Real Survey Data Pipeline cần một hardening increment ngắn để hoàn thiện HttpOnly refresh flow, Organization last-owner/invitation rules, OpenAPI operation IDs và validators ngoài. Sau đó Batch 02 gồm Submission Backend/API, Repeat/Revisions/Media và real Field Collection theo luồng `Deploy -> Fill -> Submit -> DB -> View`.
+
+---
+
+# POST-AUDIT DEVELOPMENT — BATCH 01B
+
+## 1. Ngày thực hiện
+
+- Ngày: 01/11/2026 (Asia/Saigon).
+- Branch: `master`.
+- HEAD trước Batch 01B: `68b5c4d`.
+- Commit source Batch 01B: `332727d`.
+- Source và lịch sử Batch 01 được bảo toàn; không reset repository, không xóa database, migration hoặc Docker volume.
+
+## 2. Git HEAD trước/sau
+
+Batch bắt đầu từ report commit `68b5c4d`, với code baseline `3ecc30f`. Source hardening được commit tại `332727d` (`feat(batch-01b): harden sessions ownership and rbac`). Chương báo cáo này được commit riêng sau source để lưu đúng hash bằng chứng.
+
+## 3. Những vấn đề đã giải quyết
+
+- Đóng refresh-token exposure: refresh token không còn trong JSON, LocalStorage, SessionStorage hoặc JavaScript memory.
+- Hoàn thiện reload/session recovery, access-token refresh tự động, refresh rotation, blacklist/revocation, logout và replay rejection.
+- Thêm CSRF double-submit validation cho refresh/logout và cấu hình cookie production.
+- Thêm dedicated login/MFA throttling.
+- Loại bỏ full access token ở bước password-only của tài khoản MFA và loại bỏ demo OTP khỏi local API UI.
+- Bảo vệ last-owner, invitation lifecycle, project ownership transaction/concurrency và tenant boundaries.
+- Chọn Organization Membership làm nguồn dữ liệu tổ chức chính trong API serializer.
+- Sửa toàn bộ 4 OpenAPI operation-ID collisions.
+
+## 4. Authentication & Session Security
+
+- Access token chỉ giữ trong memory, lifetime hiện tại 60 phút; refresh token 7 ngày nằm trong cookie `munashi_refresh` HttpOnly.
+- Production mặc định đặt `Secure`; `SameSite=Lax`; cookie chỉ có path `/api/v1/auth/`.
+- Login/register chỉ trả access token và user. Refresh endpoint đọc cookie, yêu cầu CSRF cookie/header khớp constant-time, khóa outstanding token, blacklist token cũ và phát cặp mới.
+- Frontend dùng `credentials: include`, phục hồi phiên sau reload, tự refresh một lần khi API trả 401 và gộp concurrent restore request để tránh rotation race.
+- Logout yêu cầu access authentication + CSRF, blacklist refresh hiện tại và xóa cookie.
+- Dedicated throttle mặc định: login 10/phút theo IP + normalized email; MFA 10/phút theo user/IP. HTTP 429 đã được kiểm thử.
+- MFA password step không phát access/refresh/temp token. TOTP thực được kiểm thử; backup code được hash và chỉ dùng một lần; setup/verify/disable bị throttle; thay MFA đang active cần authenticated session và password; disable backend yêu cầu password.
+- Password reset regression vẫn pass: random raw token, SHA-256 digest, expiry, one-time consumption, replay rejection và generic forgot response.
+
+## 5. Organizations & RBAC
+
+- Demote/delete owner chạy trong `transaction.atomic()` và khóa Organization/Membership bằng `select_for_update()`; owner cuối cùng trả HTTP 409.
+- Nếu có nhiều owner và canonical `Organization.owner` bị demote/remove, FK được chuyển sang owner còn lại trong cùng transaction.
+- Invitation chống duplicate pending còn hạn, revoke pending hết hạn khi phát lại, kiểm tra email account khi accept, khóa invitation khi accept/cancel, chống accepted/revoked replay và có cancellation endpoint.
+- Project ownership transfer khóa row, ghi owner + transfer history + audit trong một transaction; hỗ trợ `expectedOwnerId` stale-write guard; từ chối outsider, archived và trashed project.
+- `OrganizationMember` là source of truth cho organization access và `organizationId` trong user response. Legacy `User.organization_id` được giữ lại để tương thích dữ liệu, không còn được dùng làm authorization source và chưa bị xóa khi chưa có migration đối soát production.
+- Negative tests tiếp tục chứng minh cross-tenant project/form access, viewer edit, non-owner transfer và audit visibility bị từ chối.
+
+## 6. Infrastructure & Database
+
+- Python 3.14.7, Django 6.1.2 và dependency pins giữ nguyên; `pip check` trả `No broken requirements found`.
+- Django check pass; `makemigrations --check --dry-run` báo `No changes detected`.
+- Docker CLI 29.7.2 và Compose 5.5.1 hoạt động; compose config nhận đủ 5 services.
+- Docker Desktop Linux engine không tồn tại tại named pipe `dockerDesktopLinuxEngine`. Vì vậy PostgreSQL/PostGIS migration, restart và persistence test vẫn **BLOCKED**; không khởi động/xóa volume và không tuyên bố PostgreSQL PASS.
+- Database-backed pytest dùng database test cô lập. Real browser/API acceptance dùng local development SQLite và xác minh ORM/persistence; kết quả này không thay thế PostgreSQL acceptance.
+
+## 7. OpenAPI
+
+- Tách trash collection/action views và đặt operation IDs riêng cho Organization/Project list/detail.
+- `manage.py spectacular --validate` hoàn tất với **0 errors, 0 warnings**.
+- Bearer authentication, request/response discovery và endpoint inventory vẫn có trong schema; không endpoint nào bị loại để che warning.
+
+## 8. Form Engine Validation
+
+- Pyxform 4.5.0 reference PoC tiếp tục pass trong full test suite.
+- Corpus kiểm chứng XLSForm → XForm gồm group, repeat, required, relevant, constraint, calculation, `selected()`, choice filter/cascading select, multilingual, GPS và image/media binding.
+- Java không được cài/không có trên PATH; ODK Validate vẫn **BLOCKED**.
+- Không có Enketo reference validator trong môi trường; Enketo Validate vẫn **BLOCKED**.
+- Không tuyên bố Kobo compatibility 100%; kết quả chỉ là structural pyxform PoC.
+
+## 9. Test Results
+
+| Nhóm | Kết quả thực tế | Trạng thái |
+|---|---:|---|
+| Backend pytest | 24/24 pass | PASS |
+| Session/RBAC critical tests | cookie/CSRF/rotation/replay/throttle/MFA/invitation/ownership pass | PASS |
+| Django system check | 0 issues | PASS |
+| Migration drift | no changes detected | PASS |
+| Dependency check | no broken requirements | PASS |
+| OpenAPI validation | 0 errors, 0 warnings | PASS |
+| Real API + Playwright acceptance | 54/54 assertions | PASS on local SQLite |
+| Frontend lint | exit 0, existing warnings remain | PASS WITH WARNINGS |
+| Frontend real-API production build | pass | PASS |
+| Frontend mock-mode production build | pass | PASS |
+| PostgreSQL/PostGIS | Docker engine unavailable | BLOCKED |
+| ODK/Enketo reference validation | external runtimes unavailable | BLOCKED |
+
+## 10. Backend Coverage
+
+- Coverage tăng từ 64% lên **70%** trên 1,387 statements.
+- Coverage mới tập trung vào security-critical behavior thay vì assertion hình thức: refresh lifecycle, CSRF, rotation/replay, MFA no-session/backup reuse, login throttle, owner invariant, invitation misuse và ownership transaction/audit.
+
+## 11. Frontend Regression
+
+- TypeScript + Vite production build pass ở real API mode và `VITE_USE_MOCK=true` mode.
+- Real Chromium test chạy cùng live Django/Vite và pass 54/54 API/UI/database assertions.
+- Demo OTP bị loại khỏi real login/profile UI; MFA setup lấy secret và backup codes từ backend.
+- Lint exit code 0 nhưng còn warning debt có trước Batch 01B; main bundle vẫn khoảng 2.0 MB và có chunk-size warning.
+
+## 12. Security Findings
+
+Đã đóng các High trong phạm vi batch: refresh token exposure, password-only MFA token issuance, refresh replay, missing refresh/logout CSRF, missing dedicated auth throttle, last-owner loss, invitation account takeover và non-atomic ownership transfer. Không phát hiện Critical/High chưa xử lý trong các đường dẫn Batch 01B đã kiểm thử.
+
+Các giới hạn còn lại: MFA disable UI chưa cung cấp form nhập password dù backend policy đã enforce; invitation email dùng console/test backend và chưa có production delivery provider; legacy organization field còn tồn tại cho migration compatibility; SQLite không chứng minh PostgreSQL locking semantics.
+
+## 13. Remaining Blockers
+
+- Docker Desktop/PostgreSQL/PostGIS runtime acceptance.
+- ODK Validate và Enketo reference validation.
+- Production email delivery configuration.
+- Submission backend, media/revisions, offline sync và real field collection chưa tồn tại; đây là Batch 02, không thuộc Batch 01B.
+
+## 14. Acceptance Status
+
+Batch 01B đạt **CONDITIONAL ACCEPTANCE** cho application security/RBAC/OpenAPI/form structural PoC: tất cả automated tests và real local E2E đã pass, không còn known Critical/High trong phạm vi được thực thi. Infrastructure compatibility vẫn **BLOCKED** riêng cho PostgreSQL và external validators, vì vậy hệ thống **không được tuyên bố production-ready**.
+
+## 15. Next Development Batch
+
+Không triển khai Batch 02 trong commit này. Có thể bắt đầu thiết kế Submission Backend/API, Repeat/Revisions/Media và Real Field Collection sau khi chấp nhận điều kiện hạ tầng; trước production deployment bắt buộc chạy lại migrations/concurrency/API suite trên PostgreSQL và reference validators. Mốc kế tiếp vẫn là `Create Project → Create Form → Deploy → Fill Survey → Submit → Save Database → View Submission`.
