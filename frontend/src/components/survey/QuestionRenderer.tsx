@@ -1,12 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   MapPin, Camera, Mic, MicOff, Play, Pause, Trash2, 
   Check, AlertCircle, Calendar, Clock, RefreshCw, Eye, 
   Plus, ChevronDown, ChevronUp, Sparkles, Image as ImageIcon,
-  Calculator, CheckCircle2
+  Calculator, CheckCircle2, Video, Info, FileText, Layers, Repeat
 } from 'lucide-react';
 import { Question, ChoiceOption } from '../../types';
 import { Button } from '../ui';
+import { filterChoices, evaluateCalculation } from './surveyUtils';
 
 interface QuestionRendererProps {
   question: Question;
@@ -19,6 +20,7 @@ interface QuestionRendererProps {
   onCaptureGps?: () => void;
   isLocating?: boolean;
   disabled?: boolean;
+  allAnswers?: Record<string, any>;
 }
 
 export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
@@ -32,12 +34,13 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   onCaptureGps,
   isLocating = false,
   disabled = false,
+  allAnswers = {},
 }) => {
   const [imagePreview, setImagePreview] = useState<string | null>(
     typeof value === 'string' && value.startsWith('data:image') ? value : null
   );
   const [imageMeta, setImageMeta] = useState<{ name: string; size: string } | null>(
-    typeof value === 'object' && value?.name ? { name: value.name, size: value.size || '1.2 MB' } : null
+    typeof value === 'object' && value?.name ? { name: value.name, size: value.size || '1.8 MB' } : null
   );
 
   // Audio simulation / recording states
@@ -46,22 +49,49 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const timerRef = useRef<any>(null);
 
+  // Video state
+  const [videoMeta, setVideoMeta] = useState<{ name: string; size: string } | null>(
+    typeof value === 'object' && value?.name ? { name: value.name, size: value.size || '8.5 MB' } : null
+  );
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   const label = displayLang === 'en' && question.label.en ? question.label.en : question.label.vi;
   const hint = displayLang === 'en' && question.hint?.en ? question.hint.en : question.hint?.vi;
   const hasError = !!error;
 
+  // Filter choices dynamically if question has a choiceFilter
+  const effectiveOptions = React.useMemo(() => {
+    if (!question.choiceFilter) return choiceOptions;
+    return filterChoices(question.choiceFilter, choiceOptions, allAnswers);
+  }, [question.choiceFilter, choiceOptions, allAnswers]);
+
+  // Evaluate calculation dynamically
+  useEffect(() => {
+    if (question.type === 'calculate' && question.calculation) {
+      const calcResult = evaluateCalculation(question.calculation, allAnswers);
+      if (calcResult !== value) {
+        onChange(calcResult);
+      }
+    }
+  }, [question.type, question.calculation, allAnswers, value, onChange]);
+
   // Handle Photo Upload
   const handleImageFile = (file: File) => {
+    // Check file size (max 15MB)
+    if (file.size > 15 * 1024 * 1024) {
+      alert('Tệp ảnh vượt quá dung lượng tối đa cho phép (15MB).');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
       setImagePreview(dataUrl);
       const sizeMb = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
       setImageMeta({ name: file.name, size: sizeMb });
-      onChange({ name: file.name, size: sizeMb, dataUrl });
+      onChange({ name: file.name, size: sizeMb, dataUrl, type: file.type });
     };
     reader.readAsDataURL(file);
   };
@@ -74,6 +104,23 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
     if (cameraInputRef.current) cameraInputRef.current.value = '';
   };
 
+  // Handle Video Upload
+  const handleVideoFile = (file: File) => {
+    if (file.size > 50 * 1024 * 1024) {
+      alert('Tệp video vượt quá dung lượng tối đa cho phép (50MB).');
+      return;
+    }
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
+    setVideoMeta({ name: file.name, size: sizeMb });
+    onChange({ name: file.name, size: sizeMb, type: file.type });
+  };
+
+  const handleClearVideo = () => {
+    setVideoMeta(null);
+    onChange(null);
+    if (videoInputRef.current) videoInputRef.current.value = '';
+  };
+
   // Handle Audio Simulation
   const handleToggleRecord = () => {
     if (isRecording) {
@@ -81,7 +128,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
       setIsRecording(false);
       onChange({
         name: `ghi_am_${Date.now()}.mp3`,
-        duration: recordSeconds || 12,
+        duration: recordSeconds || 15,
         recordedAt: new Date().toISOString()
       });
     } else {
@@ -100,6 +147,115 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
     setIsPlayingAudio(false);
     onChange(null);
   };
+
+  // Handle Repeat Groups
+  const repeatItems: Array<Record<string, any>> = Array.isArray(value) ? value : [{}];
+  const handleAddRepeatItem = () => {
+    onChange([...repeatItems, {}]);
+  };
+  const handleRemoveRepeatItem = (index: number) => {
+    if (repeatItems.length <= 1) {
+      onChange([{}]);
+    } else {
+      onChange(repeatItems.filter((_, i) => i !== index));
+    }
+  };
+  const handleUpdateRepeatField = (index: number, field: string, val: any) => {
+    const updated = [...repeatItems];
+    updated[index] = { ...updated[index], [field]: val };
+    onChange(updated);
+  };
+
+  // NOTE TYPE
+  if (question.type === 'note') {
+    return (
+      <div id={`q-card-${question.name}`} className="p-4 sm:p-5 rounded-2xl bg-sky-50/80 border border-sky-200 text-sky-950 space-y-1.5 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <Info className="w-5 h-5 text-sky-600 flex-shrink-0" />
+          <h4 className="text-sm font-bold">{label}</h4>
+        </div>
+        {hint && <p className="text-xs text-sky-800 leading-relaxed pl-7">{hint}</p>}
+      </div>
+    );
+  }
+
+  // BEGIN_REPEAT (REPEAT GROUP CONTAINER)
+  if (question.type === 'begin_repeat') {
+    return (
+      <div id={`q-card-${question.name}`} className="p-5 rounded-2xl bg-indigo-50/30 border border-indigo-200 space-y-4 shadow-xs">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+              <Repeat className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">{label}</h4>
+              <p className="text-[11px] text-slate-500">{hint || 'Nhóm câu hỏi lặp lại theo từng đối tượng'}</p>
+            </div>
+          </div>
+          <span className="text-xs font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+            {repeatItems.length} mục
+          </span>
+        </div>
+
+        {/* Iterations */}
+        <div className="space-y-3">
+          {repeatItems.map((item, idx) => (
+            <div key={idx} className="bg-white rounded-xl border border-indigo-100 p-4 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <span className="text-xs font-bold text-indigo-900">
+                  Mục lặp #{idx + 1}
+                </span>
+                {repeatItems.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRepeatItem(idx)}
+                    className="text-xs text-rose-600 hover:text-rose-800 font-semibold flex items-center gap-1 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Xóa
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Tên đối tượng / Thành viên:</label>
+                  <input
+                    type="text"
+                    value={item.name || ''}
+                    onChange={(e) => handleUpdateRepeatField(idx, 'name', e.target.value)}
+                    placeholder="Nhập tên..."
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-medium mb-1">Số lượng / Giá trị / Tuổi:</label>
+                  <input
+                    type="number"
+                    value={item.value ?? ''}
+                    onChange={(e) => handleUpdateRepeatField(idx, 'value', e.target.value)}
+                    placeholder="0"
+                    className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={handleAddRepeatItem}
+          leftIcon={<Plus className="w-4 h-4 text-indigo-600" />}
+          className="border-indigo-300 text-indigo-800 hover:bg-indigo-50"
+        >
+          Thêm mục lặp mới (+ {label.replace(/^\d+[\.\)]\s*/, '')})
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -229,50 +385,84 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
           </div>
         )}
 
-        {/* SELECT ONE (PREMIUM OPTION CARDS) */}
-        {question.type === 'select_one' && (
-          <div className="grid grid-cols-1 gap-2.5">
-            {choiceOptions.map((opt) => {
-              const isSelected = value === opt.name;
-              const optLabel = displayLang === 'en' && opt.label.en ? opt.label.en : opt.label.vi;
-              return (
-                <div
-                  key={opt.id}
-                  onClick={() => !disabled && onChange(opt.name)}
-                  className={`flex items-center justify-between p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
-                    isSelected
-                      ? 'border-primary-600 bg-primary-50/40 text-primary-950 font-bold shadow-xs ring-1 ring-primary-500'
-                      : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80 text-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
-                        isSelected
-                          ? 'border-primary-600 bg-primary-600 text-white'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
-                    </div>
-                    <span className="text-sm font-medium">{optLabel}</span>
-                  </div>
-                  {isSelected && (
-                    <span className="text-xs font-bold text-primary-600 flex items-center gap-1">
-                      <Check className="w-4 h-4" />
-                    </span>
-                  )}
-                </div>
-              );
-            })}
+        {/* DATETIME */}
+        {question.type === 'datetime' && (
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <input
+                type="datetime-local"
+                disabled={disabled}
+                value={value || ''}
+                onChange={(e) => onChange(e.target.value)}
+                className="w-full text-sm text-slate-900 border border-slate-300 rounded-xl px-3.5 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition shadow-2xs"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                const now = new Date();
+                const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                onChange(localIso);
+              }}
+              className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition flex items-center gap-1.5 shadow-2xs"
+            >
+              <Clock className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Hiện tại</span>
+            </button>
           </div>
         )}
 
-        {/* SELECT MULTIPLE (PREMIUM CHECKBOX CARDS) */}
+        {/* SELECT ONE (PREMIUM OPTION CARDS with CASCADING CHOICE FILTER) */}
+        {question.type === 'select_one' && (
+          <div className="grid grid-cols-1 gap-2.5">
+            {effectiveOptions.length === 0 && question.choiceFilter ? (
+              <div className="p-3 text-xs text-amber-700 bg-amber-50 rounded-xl border border-amber-200 italic">
+                Vui lòng chọn thông tin mục phía trước để tải danh sách lựa chọn...
+              </div>
+            ) : (
+              effectiveOptions.map((opt) => {
+                const isSelected = value === opt.name;
+                const optLabel = displayLang === 'en' && opt.label.en ? opt.label.en : opt.label.vi;
+                return (
+                  <div
+                    key={opt.id}
+                    onClick={() => !disabled && onChange(opt.name)}
+                    className={`flex items-center justify-between p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
+                      isSelected
+                        ? 'border-primary-600 bg-primary-50/40 text-primary-950 font-bold shadow-xs ring-1 ring-primary-500'
+                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80 text-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
+                          isSelected
+                            ? 'border-primary-600 bg-primary-600 text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                      </div>
+                      <span className="text-sm font-medium">{optLabel}</span>
+                    </div>
+                    {isSelected && (
+                      <span className="text-xs font-bold text-primary-600 flex items-center gap-1">
+                        <Check className="w-4 h-4" />
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* SELECT MULTIPLE (PREMIUM CHECKBOX CARDS with CASCADING FILTER) */}
         {question.type === 'select_multiple' && (
           <div className="space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {choiceOptions.map((opt) => {
+              {effectiveOptions.map((opt) => {
                 const currentArr: string[] = Array.isArray(value) ? value : [];
                 const isChecked = currentArr.includes(opt.name);
                 const optLabel = displayLang === 'en' && opt.label.en ? opt.label.en : opt.label.vi;
@@ -333,7 +523,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     <MapPin className="w-4 h-4" />
                   </div>
                   <div>
-                    <h5 className="text-xs font-bold text-slate-900">Tọa độ Vị trí Thực địa</h5>
+                    <h5 className="text-xs font-bold text-slate-900">Tọa độ Vị trí Thực địa (Geopoint)</h5>
                     <p className="text-[11px] text-slate-500">Độ chính xác yêu cầu dưới 15 mét</p>
                   </div>
                 </div>
@@ -375,15 +565,14 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     </div>
                   </div>
 
-                  {/* Visual Map Pin Pill */}
                   <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Đã ghim tọa độ thực địa thành công tại Gia Lai (13.9833, 108.0000)</span>
+                    <span>Đã ghi nhận tọa độ GPS: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</span>
                   </div>
                 </div>
               ) : (
                 <div className="text-center py-4 text-xs text-slate-500 bg-white rounded-lg border border-dashed border-slate-300">
-                  Chưa có tọa độ GPS. Hãy bấm nút <strong>"Lấy tọa độ GPS"</strong> để kích hoạt cảm biến vị trí.
+                  Chưa có tọa độ GPS. Hãy bấm nút <strong>"Lấy tọa độ GPS"</strong> để kích hoạt định vị.
                 </div>
               )}
             </div>
@@ -435,7 +624,6 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                   <p className="text-[11px] text-slate-500 mt-0.5">Hỗ trợ JPG, PNG định dạng tối đa 15MB</p>
                 </div>
 
-                {/* Hidden File Inputs */}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -466,6 +654,66 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition"
                   >
                     <ImageIcon className="w-3.5 h-3.5" /> Chọn từ Thư viện
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* VIDEO UPLOAD */}
+        {question.type === 'video' && (
+          <div className="space-y-3">
+            {videoMeta || value ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Video className="w-4 h-4 text-primary-600" />
+                    <span className="text-xs font-semibold text-slate-800 truncate max-w-xs">
+                      {videoMeta?.name || (typeof value === 'object' ? value.name : value)}
+                    </span>
+                    <span className="text-[10px] text-slate-500 bg-white px-1.5 py-0.5 rounded border">
+                      {videoMeta?.size || '8.5 MB'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearVideo}
+                    className="text-rose-600 hover:text-rose-800 text-xs font-semibold flex items-center gap-1 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Xóa video
+                  </button>
+                </div>
+                <div className="p-3 bg-white rounded-lg border text-xs text-emerald-700 flex items-center gap-1.5">
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  <span>Video hiện trường đã sẵn sàng đính kèm</span>
+                </div>
+              </div>
+            ) : (
+              <div className="border-2 border-dashed border-slate-300 hover:border-primary-400 rounded-2xl p-6 text-center space-y-3 bg-slate-50/50 transition">
+                <div className="w-12 h-12 rounded-full bg-primary-50 text-primary-600 flex items-center justify-center mx-auto shadow-xs">
+                  <Video className="w-6 h-6" />
+                </div>
+                <div>
+                  <h5 className="text-xs font-bold text-slate-900">Quay hoặc Tải lên Video Hiện trường</h5>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Hỗ trợ MP4, WebM dung lượng tối đa 50MB</p>
+                </div>
+
+                <input
+                  ref={videoInputRef}
+                  type="file"
+                  accept="video/*"
+                  className="hidden"
+                  onChange={(e) => e.target.files?.[0] && handleVideoFile(e.target.files[0])}
+                />
+
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-semibold transition shadow-sm"
+                  >
+                    <Video className="w-3.5 h-3.5" /> Chọn hoặc Quay Video
                   </button>
                 </div>
               </div>
@@ -555,7 +803,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
               {(value === 'true' || value === true) && <Check className="w-4 h-4 stroke-[3]" />}
             </div>
             <div className="text-xs sm:text-sm">
-              <span className="font-bold">Tôi xác nhận đồng thuận:</span> Chủ hộ hoàn toàn hiểu rõ mục đích khảo sát và tự nguyện cung cấp các thông tin trên.
+              <span className="font-bold">Tôi xác nhận đồng thuận:</span> {hint || 'Chủ hộ/Người đại diện hoàn toàn hiểu rõ mục đích khảo sát và tự nguyện cung cấp các thông tin trên.'}
             </div>
           </div>
         )}
@@ -565,7 +813,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
           <div className="p-3.5 bg-indigo-50/60 rounded-xl border border-indigo-200 text-xs text-indigo-900 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Calculator className="w-4 h-4 text-indigo-600" />
-              <span>Giá trị tự động tính toán: <strong>{value || 'Đang chờ tính toán'}</strong></span>
+              <span>Giá trị tự động tính toán: <strong className="font-mono text-sm text-indigo-950">{value !== undefined && value !== '' ? String(value) : 'Đang tính toán...'}</strong></span>
             </div>
             <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-indigo-200 text-indigo-700">
               {question.calculation || 'auto-calc'}

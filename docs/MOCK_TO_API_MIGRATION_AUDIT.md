@@ -68,3 +68,4 @@
 ## 4. KẾT LUẬN KIỂM TOÁN KIẾN TRÚC
 
 Kiến trúc phân tầng của Munashi Toolbox **đạt điểm tối đa về tính tách rời (Separation of Concerns)**. Việc thay thế mock data bằng Django REST API được chứng minh là khả thi 100% mà không gây xáo trộn bất kỳ component JSX nào trên giao diện.
+

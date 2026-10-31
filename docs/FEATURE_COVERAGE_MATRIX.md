@@ -82,3 +82,4 @@
 | **22. Administration** | Giám sát PostgreSQL PostGIS | `AdminPage.tsx` | FRONTEND FUNCTIONAL | Health check endpoint | PostGIS DB |
 | | Giám sát Redis & Celery Workers | `AdminPage.tsx` | FRONTEND FUNCTIONAL | Celery Ping / Redis Info | Redis & Celery |
 | | Thước đo tải CPU/RAM/Dung lượng | `AdminPage.tsx` | FRONTEND FUNCTIONAL | Server telemetry | psutil Linux |
+

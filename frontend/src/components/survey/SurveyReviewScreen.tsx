@@ -74,6 +74,15 @@ export const SurveyReviewScreen: React.FC<SurveyReviewScreenProps> = ({
     if (q.type === 'audio') {
       return `🎙️ Bản ghi âm (${val.duration || 12}s)`;
     }
+    if (q.type === 'video') {
+      return typeof val === 'object' ? `📹 ${val.name || 'Video đã đính kèm'}` : `📹 ${val}`;
+    }
+    if (q.type === 'begin_repeat' && Array.isArray(val)) {
+      return `🔁 ${val.length} mục đã khai báo`;
+    }
+    if (q.type === 'calculate') {
+      return <span className="font-mono font-bold text-indigo-700">{String(val)}</span>;
+    }
     if (q.type === 'acknowledge') {
       return val === 'true' || val === true ? '✓ Đã đồng ý' : 'Chưa đồng ý';
     }
@@ -202,3 +211,4 @@ export const SurveyReviewScreen: React.FC<SurveyReviewScreenProps> = ({
     </div>
   );
 };
+

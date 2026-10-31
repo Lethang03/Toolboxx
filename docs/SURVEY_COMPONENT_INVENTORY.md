@@ -65,3 +65,4 @@
 - `calculate`: Thẻ hiển thị giá trị được tự động tính toán từ các trường trước đó (ví dụ: phân loại hộ nghèo, tổng điểm đánh giá).
 - `barcode`: Ô nhập mã định danh kèm nút "Mô phỏng quét mã vạch CCCD/BHYT" tạo mã ngẫu nhiên để thử nghiệm.
 - `begin_group` / `end_group`: Phân tách các phần khảo sát độc lập thành từng bước trong quy trình.
+

@@ -28,3 +28,4 @@
 | **Loading State** | Đang tải dữ liệu dự án, đang thẩm định form | Khi dữ liệu bất đồng bộ đang nạp | Hiển thị thông báo "Đang tải dữ liệu...", làm mờ nút bấm và hiển thị spinner xoay | **PASS** |
 | **Empty State** | Khi bộ lọc không có kết quả, không có dự án | Khi mảng dữ liệu rỗng (`length === 0`) | Hiển thị khối giao diện thân thiện với icon mờ, thông điệp rõ ràng và nút bấm kêu gọi hành động (Call-to-Action) | **PASS** |
 | **Error State** | Khi nhập sai mật khẩu, thiếu câu hỏi bắt buộc | Khi vi phạm ràng buộc dữ liệu | Viền đỏ nổi bật (`border-rose-400`), thông báo lỗi chữ đỏ bên dưới ô nhập liệu và Toast cảnh báo | **PASS** |
+

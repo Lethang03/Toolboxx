@@ -97,3 +97,4 @@ export const SurveyProgress: React.FC<SurveyProgressProps> = ({
     </div>
   );
 };
+

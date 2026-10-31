@@ -176,3 +176,4 @@ Bộ kiểm thử [frontend/tests/survey_redesign_test.mjs](file:///F:/Toolbox/f
    - 430px iPhone Pro Max: [frontend/tests/screenshots/responsive/survey_430_mobile_pro_max.png](file:///F:/Toolbox/frontend/tests/screenshots/responsive/survey_430_mobile_pro_max.png)
    - 390px iPhone Standard: [frontend/tests/screenshots/responsive/survey_390_mobile_iphone.png](file:///F:/Toolbox/frontend/tests/screenshots/responsive/survey_390_mobile_iphone.png)
    - 360px Android Small: [frontend/tests/screenshots/responsive/survey_360_mobile_small_android.png](file:///F:/Toolbox/frontend/tests/screenshots/responsive/survey_360_mobile_small_android.png)
+

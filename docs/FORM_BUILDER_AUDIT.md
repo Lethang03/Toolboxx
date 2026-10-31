@@ -40,3 +40,4 @@
 - **Đạt 21/21 hạng mục (100% PASS).**
 - Giao diện Form Builder hỗ trợ đầy đủ các tính năng nâng cao mà KoboToolbox sở hữu.
 - Toàn bộ thay đổi của người dùng đều được lưu đồng bộ qua `formService.saveSchema` và duy trì tính toàn vẹn trong `LocalStorage`.
+

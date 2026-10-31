@@ -70,3 +70,4 @@
 23. `360_mobile_small_android_03_submissions.png` (46 KB)
 24. `360_mobile_small_android_04_public_survey.png` (40 KB)
 25. `360_mobile_small_android_05_billing.png` (54 KB)
+

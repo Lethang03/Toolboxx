@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { 
   partitionQuestionsIntoSections, 
   evaluateRelevant, 
+  evaluateConstraint,
   SurveySection, 
   SurveyDraftData 
 } from '../components/survey/surveyUtils';
@@ -269,19 +270,11 @@ export const PublicSurveyPage: React.FC = () => {
         }
       }
 
-      // Numeric constraint check (e.g. head_age between 18 and 120)
-      if (q.name === 'head_age' && answers['head_age'] !== undefined && answers['head_age'] !== '') {
-        const age = Number(answers['head_age']);
-        if (age < 18 || age > 120) {
-          errors[q.name] = q.constraintMessage?.vi || 'Tuổi chủ hộ phải từ 18 đến 120 tuổi.';
-        }
-      }
-
-      // Farming area constraint (e.g. > 0)
-      if (q.name === 'farming_area' && answers['farming_area'] !== undefined && answers['farming_area'] !== '') {
-        const area = Number(answers['farming_area']);
-        if (area <= 0) {
-          errors[q.name] = q.constraintMessage?.vi || 'Diện tích canh tác phải lớn hơn 0.';
+      // Generic XLSForm constraint evaluation
+      if (q.constraint && answers[q.name] !== undefined && answers[q.name] !== '') {
+        const isValid = evaluateConstraint(q.constraint, answers, answers[q.name]);
+        if (!isValid) {
+          errors[q.name] = q.constraintMessage?.[displayLang] || q.constraintMessage?.vi || 'Dữ liệu không thỏa mãn điều kiện ràng buộc.';
         }
       }
     }
@@ -318,10 +311,11 @@ export const PublicSurveyPage: React.FC = () => {
           errors[q.name] = 'Câu hỏi này bắt buộc phải trả lời.';
         }
       }
-      if (q.name === 'head_age' && answers['head_age'] !== undefined && answers['head_age'] !== '') {
-        const age = Number(answers['head_age']);
-        if (age < 18 || age > 120) {
-          errors[q.name] = q.constraintMessage?.vi || 'Tuổi chủ hộ phải từ 18 đến 120 tuổi.';
+      // Generic XLSForm constraint evaluation
+      if (q.constraint && answers[q.name] !== undefined && answers[q.name] !== '') {
+        const isValid = evaluateConstraint(q.constraint, answers, answers[q.name]);
+        if (!isValid) {
+          errors[q.name] = q.constraintMessage?.[displayLang] || q.constraintMessage?.vi || 'Dữ liệu không thỏa mãn điều kiện ràng buộc.';
         }
       }
     }
@@ -545,6 +539,7 @@ export const PublicSurveyPage: React.FC = () => {
                     location={location}
                     onCaptureGps={handleCaptureGps}
                     isLocating={isLocating}
+                    allAnswers={answers}
                   />
                 );
               })}
@@ -586,6 +581,7 @@ export const PublicSurveyPage: React.FC = () => {
                             location={location}
                             onCaptureGps={handleCaptureGps}
                             isLocating={isLocating}
+                            allAnswers={answers}
                           />
                         );
                       })}

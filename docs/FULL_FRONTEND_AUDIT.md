@@ -57,3 +57,4 @@
 3. **Không có nút bấm chết (Zero Dead Buttons):** Mọi nút bấm trong 22 nhóm tính năng đều được kết nối với handler state hoặc mock service adapter.
 4. **Kiểm tra Responsive:** Đã kiểm thử thành công trên toàn bộ 5 độ rộng màn hình (1440px, 1024px, 768px, 390px, 360px) không có hiện tượng vỡ khung, tràn ngang hay che khuất nội dung.
 5. **Kiểm tra Lỗi Trình duyệt:** Bộ bắt lỗi Playwright ghi nhận **0 Console Errors** trong suốt quá trình chạy 36 bài kiểm thử tự động.
+

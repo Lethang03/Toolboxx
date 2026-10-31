@@ -112,34 +112,34 @@ export const initialProjects: Project[] = [
   },
   {
     id: 'proj-2',
-    title: 'Đánh giá Nguồn nước & Vệ sinh Môi trường Nông thôn',
-    slug: 'danh-gia-nuoc-ve-sinh-2026',
-    description: 'Điều tra chất lượng giếng khoan, hệ thống lọc nước sinh hoạt tại 12 xã vùng cao.',
+    title: 'Khảo sát Cơ sở Kinh doanh & Doanh nghiệp Vừa và Nhỏ',
+    slug: 'khao-sat-co-so-kinh-doanh-2026',
+    description: 'Điều tra thông tin đăng ký kinh doanh, lao động, doanh thu và tuân thủ giấy phép cơ sở.',
     organizationId: 'org-1',
     createdById: 'u-1',
-    status: 'draft',
-    sector: 'environment',
+    status: 'deployed',
+    sector: 'other',
     country: 'Việt Nam',
-    submissionCount: 0,
-    formVersion: 'v0.1.0',
-    isPublic: false,
+    submissionCount: 14,
+    formVersion: 'v1.0.0',
+    isPublic: true,
     createdAt: '2026-09-01T09:00:00Z',
     updatedAt: '2026-09-15T11:00:00Z',
   },
   {
     id: 'proj-3',
-    title: 'Điều tra Dinh dưỡng & Sức khỏe Trẻ em Dưới 5 Tuổi',
-    slug: 'dieu-tra-dinh-duong-tre-em',
-    description: 'Chương trình tầm soát suy dinh dưỡng, tiêm chủng mở rộng và sức khỏe bà mẹ.',
+    title: 'Điều tra Quản lý Rừng & Sử dụng Đất Lâm nghiệp',
+    slug: 'dieu-tra-quan-ly-rung-tay-nguyen',
+    description: 'Khảo sát hiện trạng tán rừng, sinh khối, ô tiêu chuẩn lặp và phát hiện vi phạm xâm hại.',
     organizationId: 'org-2',
     createdById: 'u-1',
     status: 'deployed',
-    sector: 'health',
+    sector: 'forestry',
     country: 'Việt Nam',
-    submissionCount: 112,
-    formVersion: 'v2.0.0',
+    submissionCount: 32,
+    formVersion: 'v1.5.0',
     lastSubmissionAt: '2026-10-30T16:40:00Z',
-    isPublic: false,
+    isPublic: true,
     createdAt: '2026-04-12T07:30:00Z',
     updatedAt: '2026-10-30T16:40:00Z',
   },
@@ -372,6 +372,330 @@ export const initialFormSchema: FormSchema = {
       calculation: 'if(${household_members_count} > 0, "complete", "incomplete")',
       required: false,
       order: 20
+    }
+  ]
+};
+
+// ==============================================================================
+// FORM B: KHẢO SÁT CƠ SỞ KINH DOANH & DOANH NGHIỆP (BIZ FORM)
+// ==============================================================================
+export const businessFormSchema: FormSchema = {
+  id: 'form-proj-2',
+  projectId: 'proj-2',
+  title: 'Phiếu Điều tra Cơ sở Sản xuất & Doanh nghiệp 2026',
+  version: 'v1.0.0',
+  defaultLanguage: 'vi',
+  languages: ['vi', 'en'],
+  deployedAt: '2026-09-10T08:00:00Z',
+  updatedAt: '2026-10-31T15:00:00Z',
+  choiceLists: {
+    yes_no: [
+      { id: 'c-1', name: 'yes', label: { vi: 'Có', en: 'Yes' } },
+      { id: 'c-2', name: 'no', label: { vi: 'Không', en: 'No' } }
+    ],
+    biz_types: [
+      { id: 'bt-1', name: 'retail', label: { vi: 'Thương mại & Bán lẻ', en: 'Retail Trade' } },
+      { id: 'bt-2', name: 'manufacturing', label: { vi: 'Sản xuất & Chế biến', en: 'Manufacturing' } },
+      { id: 'bt-3', name: 'services', label: { vi: 'Dịch vụ & Lưu trú', en: 'Services & Hospitality' } }
+    ],
+    biz_sectors: [
+      { id: 'bs-1', name: 'grocery', filterValue: 'retail', label: { vi: 'Cửa hàng tạp hóa / Tiện lợi', en: 'Convenience Store' } },
+      { id: 'bs-2', name: 'electronics', filterValue: 'retail', label: { vi: 'Thiết bị điện tử & Viễn thông', en: 'Electronics' } },
+      { id: 'bs-3', name: 'woodworking', filterValue: 'manufacturing', label: { vi: 'Chế biến gỗ & Mỹ nghệ', en: 'Woodworking' } },
+      { id: 'bs-4', name: 'coffee_processing', filterValue: 'manufacturing', label: { vi: 'Chế biến nông sản & Cà phê', en: 'Agri Processing' } },
+      { id: 'bs-5', name: 'restaurant', filterValue: 'services', label: { vi: 'Nhà hàng & Ẩm thực', en: 'Restaurant' } },
+      { id: 'bs-6', name: 'lodging', filterValue: 'services', label: { vi: 'Khách sạn & Nhà nghỉ', en: 'Hotel & Lodging' } }
+    ]
+  },
+  questions: [
+    {
+      id: 'bq-1',
+      name: 'biz_name',
+      type: 'text',
+      label: { vi: '1. Tên cơ sở sản xuất / Doanh nghiệp', en: 'Business / Enterprise Name' },
+      required: true,
+      order: 1
+    },
+    {
+      id: 'bq-2',
+      name: 'tax_id',
+      type: 'barcode',
+      label: { vi: '2. Mã số thuế / Số ĐKKD (Quét hoặc Nhập)', en: 'Tax ID / Business Registration No.' },
+      required: false,
+      order: 2
+    },
+    {
+      id: 'bq-3',
+      name: 'biz_type',
+      type: 'select_one',
+      choiceListName: 'biz_types',
+      label: { vi: '3. Phân ngành kinh doanh chính', en: 'Main Business Sector' },
+      required: true,
+      order: 3
+    },
+    {
+      id: 'bq-4',
+      name: 'biz_sector',
+      type: 'select_one',
+      choiceListName: 'biz_sectors',
+      choiceFilter: 'category = ${biz_type}',
+      label: { vi: '4. Lĩnh vực hoạt động cụ thể (Cascading Select)', en: 'Specific Business Activity' },
+      required: true,
+      order: 4
+    },
+    {
+      id: 'bq-5',
+      name: 'num_employees',
+      type: 'integer',
+      label: { vi: '5. Tổng số lao động thường xuyên', en: 'Total Regular Employees' },
+      constraint: '. >= 1',
+      constraintMessage: { vi: 'Số lao động phải từ 1 người trở lên', en: 'Employees must be at least 1' },
+      required: true,
+      order: 5
+    },
+    {
+      id: 'bq-6',
+      name: 'monthly_revenue',
+      type: 'decimal',
+      label: { vi: '6. Doanh thu bình quân hàng tháng (triệu VNĐ)', en: 'Average Monthly Revenue (Million VND)' },
+      constraint: '. >= 0',
+      constraintMessage: { vi: 'Doanh thu không thể mang giá trị âm', en: 'Revenue must be non-negative' },
+      required: true,
+      order: 6
+    },
+    {
+      id: 'bq-7',
+      name: 'annual_turnover',
+      type: 'calculate',
+      calculation: '${monthly_revenue} * 12',
+      label: { vi: '7. Doanh thu năm ước tính (triệu VNĐ)', en: 'Estimated Annual Revenue' },
+      required: false,
+      order: 7
+    },
+    {
+      id: 'bq-8',
+      name: 'has_license',
+      type: 'select_one',
+      choiceListName: 'yes_no',
+      label: { vi: '8. Cơ sở có Giấy phép An toàn thực phẩm / PCCC không?', en: 'Has Safety / Fire Prevention License?' },
+      required: true,
+      order: 8
+    },
+    {
+      id: 'bq-9',
+      name: 'license_photo',
+      type: 'image',
+      relevant: "${has_license} = 'yes'",
+      label: { vi: '9. Chụp ảnh Giấy phép / Chứng nhận chứng minh', en: 'Photo of Business License' },
+      required: false,
+      order: 9
+    },
+    {
+      id: 'bq-10',
+      name: 'biz_consent',
+      type: 'acknowledge',
+      label: { vi: '10. Đại diện cơ sở cam kết thông tin kê khai là chính xác', en: 'Representative confirms accuracy' },
+      required: true,
+      order: 10
+    }
+  ]
+};
+
+// ==============================================================================
+// FORM C: KHẢO SÁT LÂM NGHIỆP & SỬ DỤNG ĐẤT VỚI REPEAT GROUP & MULTI-SKIP LOGIC
+// ==============================================================================
+export const landForestryFormSchema: FormSchema = {
+  id: 'form-proj-3',
+  projectId: 'proj-3',
+  title: 'Khảo sát Quản lý Sử dụng Đất & Diễn biến Rừng Tây Nguyên',
+  version: 'v1.5.0',
+  defaultLanguage: 'vi',
+  languages: ['vi', 'en'],
+  deployedAt: '2026-08-01T09:00:00Z',
+  updatedAt: '2026-10-31T15:30:00Z',
+  choiceLists: {
+    yes_no: [
+      { id: 'c-1', name: 'yes', label: { vi: 'Có', en: 'Yes' } },
+      { id: 'c-2', name: 'no', label: { vi: 'Không', en: 'No' } }
+    ],
+    provinces: [
+      { id: 'p-1', name: 'gialai', label: { vi: 'Gia Lai', en: 'Gia Lai' } },
+      { id: 'p-2', name: 'kontum', label: { vi: 'Kon Tum', en: 'Kon Tum' } }
+    ],
+    districts: [
+      { id: 'd-1', name: 'chupah', filterValue: 'gialai', label: { vi: 'Huyện Chư Păh (Gia Lai)', en: 'Chu Pah' } },
+      { id: 'd-2', name: 'kbang', filterValue: 'gialai', label: { vi: 'Huyện Kbang (Gia Lai)', en: 'Kbang' } },
+      { id: 'd-3', name: 'dakglei', filterValue: 'kontum', label: { vi: 'Huyện Đắk Glei (Kon Tum)', en: 'Dak Glei' } }
+    ],
+    forest_types: [
+      { id: 'ft-1', name: 'natural_rich', label: { vi: 'Rừng tự nhiên giàu', en: 'Rich Natural Forest' } },
+      { id: 'ft-2', name: 'plantation', label: { vi: 'Rừng trồng kinh tế', en: 'Plantation Forest' } }
+    ],
+    threat_list: [
+      { id: 'th-1', name: 'logging', label: { vi: 'Khai thác gỗ trái phép', en: 'Illegal Logging' } },
+      { id: 'th-2', name: 'encroachment', label: { vi: 'Lấn chiếm đất làm nương rẫy', en: 'Encroachment' } },
+      { id: 'th-3', name: 'fire', label: { vi: 'Cháy rừng / Đốt thực bì', en: 'Forest Fire' } }
+    ]
+  },
+  questions: [
+    {
+      id: 'lq-1',
+      name: 'ranger_name',
+      type: 'text',
+      label: { vi: '1. Họ và tên cán bộ kiểm lâm tuần tra', en: 'Forest Ranger Name' },
+      required: true,
+      order: 1
+    },
+    {
+      id: 'lq-2',
+      name: 'patrol_datetime',
+      type: 'datetime',
+      label: { vi: '2. Thời gian bắt đầu tuần tra', en: 'Patrol Date and Time' },
+      required: true,
+      order: 2
+    },
+    {
+      id: 'lq-3',
+      name: 'province',
+      type: 'select_one',
+      choiceListName: 'provinces',
+      label: { vi: '3. Tỉnh / Thành phố quản lý', en: 'Province' },
+      required: true,
+      order: 3
+    },
+    {
+      id: 'lq-4',
+      name: 'district',
+      type: 'select_one',
+      choiceListName: 'districts',
+      choiceFilter: 'province = ${province}',
+      label: { vi: '4. Huyện / Ban Quản lý rừng (Cascading Select)', en: 'District / Forest Reserve' },
+      required: true,
+      order: 4
+    },
+    {
+      id: 'lq-5',
+      name: 'plot_gps',
+      type: 'geopoint',
+      label: { vi: '5. Tọa độ GPS ranh giới tiểu khu rừng', en: 'Forest Plot GPS Coordinates' },
+      required: true,
+      order: 5
+    },
+    {
+      id: 'lq-6',
+      name: 'group_ecological',
+      type: 'begin_group',
+      label: { vi: 'Đánh giá Hiện trạng Sinh thái Rừng', en: 'Forest Ecological Assessment' },
+      hint: { vi: 'Ghi nhận độ che phủ và các nguy cơ xâm hại', en: 'Canopy cover and threat indicators' },
+      required: false,
+      order: 6
+    },
+    {
+      id: 'lq-7',
+      name: 'forest_type',
+      type: 'select_one',
+      choiceListName: 'forest_types',
+      label: { vi: '7. Loại hình rừng thực địa', en: 'Forest Type' },
+      required: true,
+      order: 7
+    },
+    {
+      id: 'lq-8',
+      name: 'canopy_cover',
+      type: 'integer',
+      label: { vi: '8. Độ tàn che tán rừng (%)', en: 'Canopy Cover Percentage' },
+      constraint: '. >= 0 and . <= 100',
+      constraintMessage: { vi: 'Độ tàn che phải nằm trong khoảng từ 0% đến 100%', en: 'Canopy cover must be between 0% and 100%' },
+      required: true,
+      order: 8
+    },
+    {
+      id: 'lq-9',
+      name: 'estimated_biomass',
+      type: 'calculate',
+      calculation: '${canopy_cover} * 1.85',
+      label: { vi: '9. Ước tính sinh khối trên mặt đất (Tấn/ha)', en: 'Estimated Biomass (Tons/ha)' },
+      required: false,
+      order: 9
+    },
+    {
+      id: 'lq-10',
+      name: 'has_threats',
+      type: 'select_one',
+      choiceListName: 'yes_no',
+      label: { vi: '10. Có phát hiện dấu hiệu xâm hại rừng không?', en: 'Are there forest degradation threats?' },
+      required: true,
+      order: 10
+    },
+    {
+      id: 'lq-11',
+      name: 'threat_types',
+      type: 'select_multiple',
+      choiceListName: 'threat_list',
+      relevant: "${has_threats} = 'yes'",
+      label: { vi: '11. Các hành vi vi phạm ghi nhận được', en: 'Identified Threats' },
+      required: true,
+      order: 11
+    },
+    {
+      id: 'lq-12',
+      name: 'threat_photo',
+      type: 'image',
+      relevant: "${has_threats} = 'yes' and selected(${threat_types}, 'logging')",
+      label: { vi: '12. Chụp ảnh vết chặt phá cây gỗ làm bằng chứng', en: 'Photo of Illegal Logging Evidence' },
+      required: false,
+      order: 12
+    },
+    {
+      id: 'lq-13',
+      name: 'threat_video',
+      type: 'video',
+      relevant: "${has_threats} = 'yes'",
+      label: { vi: '13. Quay video hiện trường vi phạm lâm luật', en: 'Video Recording of Threat Site' },
+      required: false,
+      order: 13
+    },
+    {
+      id: 'lq-14',
+      name: 'group_ecological_end',
+      type: 'end_group',
+      label: { vi: 'Kết thúc nhóm sinh thái', en: 'End Ecological Group' },
+      required: false,
+      order: 14
+    },
+    {
+      id: 'lq-15',
+      name: 'tree_samples',
+      type: 'begin_repeat',
+      label: { vi: 'Khảo sát Ô Tiêu chuẩn Cây Mẫu (Repeat Group)', en: 'Sample Tree Plot Measurements' },
+      hint: { vi: 'Thêm từng cây mẫu đo đếm trong ô tiêu chuẩn 500m²', en: 'Add sample tree measurements' },
+      required: false,
+      order: 15
+    },
+    {
+      id: 'lq-16',
+      name: 'tree_samples_end',
+      type: 'end_repeat',
+      label: { vi: 'Kết thúc ô tiêu chuẩn', en: 'End Repeat Plot' },
+      required: false,
+      order: 16
+    },
+    {
+      id: 'lq-17',
+      name: 'ranger_note',
+      type: 'note',
+      label: { vi: '17. Khuyến cáo an toàn tuần tra mùa mưa', en: 'Safety Patrol Recommendation' },
+      hint: { vi: 'Chú ý địa hình dốc đứng có nguy cơ sạt lở cao khi có mưa lớn kéo dài.', en: 'High slope landslide danger.' },
+      required: false,
+      order: 17
+    },
+    {
+      id: 'lq-18',
+      name: 'ranger_ack',
+      type: 'acknowledge',
+      label: { vi: '18. Cán bộ tuần tra chịu trách nhiệm về tính xác thực của dữ liệu', en: 'Ranger certifies data veracity' },
+      required: true,
+      order: 18
     }
   ]
 };
@@ -692,11 +1016,19 @@ export const MockStore = {
   saveProjects: (projs: Project[]) => saveStored('projects', projs),
 
   getFormSchema: (projectId: string) => {
-    const all = getStoredOr<Record<string, FormSchema>>('form_schemas', { 'proj-1': initialFormSchema });
+    const all = getStoredOr<Record<string, FormSchema>>('form_schemas', { 
+      'proj-1': initialFormSchema,
+      'proj-2': businessFormSchema,
+      'proj-3': landForestryFormSchema
+    });
     return all[projectId] || { ...initialFormSchema, projectId, id: `form-${projectId}` };
   },
   saveFormSchema: (projectId: string, schema: FormSchema) => {
-    const all = getStoredOr<Record<string, FormSchema>>('form_schemas', { 'proj-1': initialFormSchema });
+    const all = getStoredOr<Record<string, FormSchema>>('form_schemas', { 
+      'proj-1': initialFormSchema,
+      'proj-2': businessFormSchema,
+      'proj-3': landForestryFormSchema
+    });
     all[projectId] = schema;
     saveStored('form_schemas', all);
   },

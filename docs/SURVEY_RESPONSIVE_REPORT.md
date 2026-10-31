@@ -47,3 +47,4 @@
 ## 3. KẾT LUẬN
 
 Giao diện khảo sát mới đã được tối ưu hóa xuất sắc cho môi trường thực địa di động, mang lại cảm giác chuyên nghiệp, dễ sử dụng cho mọi đối tượng điều tra viên, kể cả người lớn tuổi hoặc người không thành thạo công nghệ.
+
