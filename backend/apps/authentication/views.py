@@ -3,7 +3,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.core.mail import send_mail
 from django.conf import settings
-from rest_framework import status, views, permissions
+from rest_framework import status, views, permissions, serializers
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -19,7 +19,13 @@ from .mfa import (
 )
 from apps.audit.models import AuditEvent
 
-class RegisterView(views.APIView):
+class EmptySerializer(serializers.Serializer):
+    pass
+
+class DocumentedAPIView(views.APIView):
+    serializer_class = EmptySerializer
+
+class RegisterView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -46,7 +52,7 @@ class RegisterView(views.APIView):
             'refresh': str(refresh),
         }, status=status.HTTP_201_CREATED)
 
-class LoginView(views.APIView):
+class LoginView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -121,7 +127,7 @@ class LoginView(views.APIView):
             'refresh': str(refresh),
         }, status=status.HTTP_200_OK)
 
-class LogoutView(views.APIView):
+class LogoutView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -144,13 +150,13 @@ class LogoutView(views.APIView):
 
         return Response({'message': 'Đăng xuất thành công.'}, status=status.HTTP_200_OK)
 
-class MeView(views.APIView):
+class MeView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         return Response(UserSerializer(request.user).data)
 
-class UpdateProfileView(views.APIView):
+class UpdateProfileView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def put(self, request):
@@ -169,7 +175,7 @@ class UpdateProfileView(views.APIView):
 
         return Response(UserSerializer(request.user).data)
 
-class ChangePasswordView(views.APIView):
+class ChangePasswordView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -196,7 +202,7 @@ class ChangePasswordView(views.APIView):
 
         return Response({'message': 'Đổi mật khẩu thành công.'}, status=status.HTTP_200_OK)
 
-class ForgotPasswordView(views.APIView):
+class ForgotPasswordView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -211,7 +217,7 @@ class ForgotPasswordView(views.APIView):
             'message': 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.'
         }, status=status.HTTP_200_OK)
 
-class ResetPasswordView(views.APIView):
+class ResetPasswordView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -222,7 +228,7 @@ class ResetPasswordView(views.APIView):
         
         return Response({'message': 'Đặt lại mật khẩu thành công.'}, status=status.HTTP_200_OK)
 
-class MfaSetupView(views.APIView):
+class MfaSetupView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -242,7 +248,7 @@ class MfaSetupView(views.APIView):
             'backup_codes': raw_backups
         })
 
-class MfaVerifyView(views.APIView):
+class MfaVerifyView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -266,7 +272,7 @@ class MfaVerifyView(views.APIView):
             return Response({'verified': True, 'success': True, 'message': 'Xác thực 2 lớp đã được kích hoạt thành công.'})
         return Response({'verified': False, 'error': 'Mã OTP không chính xác hoặc đã hết hạn.'}, status=status.HTTP_400_BAD_REQUEST)
 
-class MfaDisableView(views.APIView):
+class MfaDisableView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -290,7 +296,7 @@ class MfaDisableView(views.APIView):
 
         return Response({'success': True, 'message': 'Đã tắt xác thực 2 lớp.'})
 
-class ApiTokenListCreateView(views.APIView):
+class ApiTokenListCreateView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -313,7 +319,7 @@ class ApiTokenListCreateView(views.APIView):
 
         return Response(ApiTokenSerializer(token_obj).data, status=status.HTTP_201_CREATED)
 
-class SecureResetPasswordView(views.APIView):
+class SecureResetPasswordView(DocumentedAPIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
@@ -333,7 +339,7 @@ class SecureResetPasswordView(views.APIView):
             AuditEvent.log(user=reset.user, action='PASSWORD_RESET', resource_type='User', resource_id=reset.user_id, request=request)
         return Response({'message': 'Password reset completed.'})
 
-class ApiTokenDeleteView(views.APIView):
+class ApiTokenDeleteView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, pk):

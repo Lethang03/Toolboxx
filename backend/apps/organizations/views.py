@@ -2,7 +2,7 @@ import secrets
 from datetime import timedelta
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
-from rest_framework import views, status, permissions
+from rest_framework import views, status, permissions, serializers
 from rest_framework.response import Response
 
 from .models import Organization, OrganizationMember, OrganizationInvitation
@@ -12,7 +12,13 @@ from .serializers import (
 from .permissions import IsOrgMember, IsOrgAdminOrOwner, IsOrgOwner
 from apps.audit.models import AuditEvent
 
-class OrganizationListCreateView(views.APIView):
+class OrganizationOperationSerializer(serializers.Serializer):
+    pass
+
+class DocumentedAPIView(views.APIView):
+    serializer_class = OrganizationOperationSerializer
+
+class OrganizationListCreateView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -37,7 +43,7 @@ class OrganizationListCreateView(views.APIView):
 
         return Response(OrganizationSerializer(org).data, status=status.HTTP_201_CREATED)
 
-class OrganizationDetailView(views.APIView):
+class OrganizationDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -68,7 +74,7 @@ class OrganizationDetailView(views.APIView):
 
         return Response(serializer.data)
 
-class OrganizationMembersView(views.APIView):
+class OrganizationMembersView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -79,7 +85,7 @@ class OrganizationMembersView(views.APIView):
         members = OrganizationMember.objects.filter(organization=org).select_related('user')
         return Response(OrganizationMemberSerializer(members, many=True).data)
 
-class OrganizationInviteView(views.APIView):
+class OrganizationInviteView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
@@ -120,7 +126,7 @@ class OrganizationInviteView(views.APIView):
 
         return Response(OrganizationInvitationSerializer(invite).data, status=status.HTTP_201_CREATED)
 
-class OrganizationAcceptInviteView(views.APIView):
+class OrganizationAcceptInviteView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -156,7 +162,7 @@ class OrganizationAcceptInviteView(views.APIView):
             'organization': OrganizationSerializer(invite.organization).data
         })
 
-class OrganizationMemberDetailView(views.APIView):
+class OrganizationMemberDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def put(self, request, pk, member_id):
@@ -214,7 +220,7 @@ class OrganizationMemberDetailView(views.APIView):
 
         return Response({'message': 'Đã xóa thành viên khỏi tổ chức.'})
 
-class OrganizationUsageView(views.APIView):
+class OrganizationUsageView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -241,7 +247,7 @@ class OrganizationUsageView(views.APIView):
             }
         })
 
-class OrganizationPlanUpgradeView(views.APIView):
+class OrganizationPlanUpgradeView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def put(self, request, pk):

@@ -5,16 +5,10 @@
 import { IFormService } from '../types';
 import { FormSchema, Question, XlsformImportResult } from '../../types';
 import { apiClient } from './client';
-import { mockFormService } from '../mock';
 
 export class ApiFormService implements IFormService {
   async getSchema(projectId: string): Promise<FormSchema> {
-    try {
-      const res = await apiClient.get<FormSchema>(`/projects/${projectId}/form/`);
-      return res;
-    } catch {
-      return mockFormService.getSchema(projectId);
-    }
+    return apiClient.get<FormSchema>(`/projects/${projectId}/form/`);
   }
 
   async saveSchema(projectId: string, schema: FormSchema): Promise<FormSchema> {

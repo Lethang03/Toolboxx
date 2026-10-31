@@ -4,8 +4,11 @@ from django.db import connection
 from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import status, serializers
 from rest_framework.permissions import AllowAny
+
+class HealthSerializer(serializers.Serializer):
+    status = serializers.CharField(read_only=True)
 
 class HealthCheckView(APIView):
     """
@@ -13,6 +16,7 @@ class HealthCheckView(APIView):
     Verifies database connectivity, latency, and system readiness.
     """
     permission_classes = [AllowAny]
+    serializer_class = HealthSerializer
 
     def get(self, request):
         db_status = "unhealthy"

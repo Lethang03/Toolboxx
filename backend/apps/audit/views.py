@@ -8,7 +8,8 @@ class AuditEventListView(generics.ListAPIView):
     serializer_class = AuditEventSerializer
 
     def get_queryset(self):
-        queryset = AuditEvent.objects.all().order_by('-timestamp')
+        queryset = AuditEvent.objects.all() if self.request.user.is_superuser else AuditEvent.objects.filter(user=self.request.user)
+        queryset = queryset.order_by('-timestamp')
         action = self.request.query_params.get('action')
         resource_type = self.request.query_params.get('resource_type')
         if action and action != 'ALL':

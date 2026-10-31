@@ -2,7 +2,7 @@ import uuid
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.db import transaction, IntegrityError
-from rest_framework import views, status, permissions
+from rest_framework import views, status, permissions, serializers
 from rest_framework.response import Response
 
 from .models import (
@@ -18,7 +18,13 @@ from apps.authentication.models import User
 from apps.audit.models import AuditEvent
 from .permissions import require_project_access, projects_visible_to
 
-class ProjectListCreateView(views.APIView):
+class ProjectOperationSerializer(serializers.Serializer):
+    pass
+
+class DocumentedAPIView(views.APIView):
+    serializer_class = ProjectOperationSerializer
+
+class ProjectListCreateView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -113,7 +119,7 @@ class ProjectListCreateView(views.APIView):
 
         return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
 
-class ProjectDetailView(views.APIView):
+class ProjectDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -163,7 +169,7 @@ class ProjectDetailView(views.APIView):
 
         return Response({'message': 'Thao tác xóa dự án hoàn tất.'}, status=status.HTTP_200_OK)
 
-class ProjectCloneView(views.APIView):
+class ProjectCloneView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
@@ -199,7 +205,7 @@ class ProjectCloneView(views.APIView):
 
         return Response(ProjectSerializer(cloned_project).data, status=status.HTTP_201_CREATED)
 
-class ProjectTrashListView(views.APIView):
+class ProjectTrashListView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -232,7 +238,7 @@ class ProjectTrashListView(views.APIView):
 
         return Response({'message': msg})
 
-class ProjectCollaboratorsView(views.APIView):
+class ProjectCollaboratorsView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -268,7 +274,7 @@ class ProjectCollaboratorsView(views.APIView):
 
         return Response(ProjectCollaboratorSerializer(collab).data, status=status.HTTP_201_CREATED)
 
-class ProjectCollaboratorDetailView(views.APIView):
+class ProjectCollaboratorDetailView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def put(self, request, pk, collab_id):
@@ -298,7 +304,7 @@ class ProjectCollaboratorDetailView(views.APIView):
 
         return Response({'message': 'Đã xóa cộng tác viên.'})
 
-class ProjectOwnershipTransferView(views.APIView):
+class ProjectOwnershipTransferView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -335,7 +341,7 @@ class ProjectOwnershipTransferView(views.APIView):
 
         return Response(OwnershipTransferSerializer(transfer).data, status=status.HTTP_201_CREATED)
 
-class FormSchemaView(views.APIView):
+class FormSchemaView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
@@ -393,7 +399,7 @@ class FormSchemaView(views.APIView):
             'pages': form_asset.schema_data.get('pages', [])
         })
 
-class FormDeployView(views.APIView):
+class FormDeployView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     @transaction.atomic
@@ -446,7 +452,7 @@ class FormDeployView(views.APIView):
             'pages': form_asset.schema_data.get('pages', [])
         })
 
-class FormVersionListView(views.APIView):
+class FormVersionListView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
