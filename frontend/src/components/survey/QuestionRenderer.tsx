@@ -8,6 +8,7 @@ import {
 import { Question, ChoiceOption } from '../../types';
 import { Button } from '../ui';
 import { filterChoices, evaluateCalculation } from './surveyUtils';
+import { GpsMapPreview } from './GpsMapPreview';
 
 interface QuestionRendererProps {
   question: Question;
@@ -47,6 +48,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [showGpsMap, setShowGpsMap] = useState(true);
   const timerRef = useRef<any>(null);
 
   // Video state
@@ -565,10 +567,27 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Đã ghi nhận tọa độ GPS: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</span>
+                  <div className="flex items-center justify-between gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>Đã ghi nhận tọa độ GPS: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowGpsMap(!showGpsMap)}
+                      className="text-primary-700 hover:text-primary-900 font-semibold text-[11px] underline"
+                    >
+                      {showGpsMap ? 'Ẩn bản đồ' : 'Xem trên bản đồ'}
+                    </button>
                   </div>
+
+                  {showGpsMap && (
+                    <GpsMapPreview
+                      latitude={location.latitude}
+                      longitude={location.longitude}
+                      accuracy={location.accuracy}
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="text-center py-4 text-xs text-slate-500 bg-white rounded-lg border border-dashed border-slate-300">

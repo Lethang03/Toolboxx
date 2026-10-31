@@ -70,3 +70,28 @@
    - 4 ô thông số: Vĩ độ (Lat), Kinh độ (Lng), Độ chính xác ($\pm$m), Chất lượng vệ tinh (Xuất sắc $\le 5$m, Tốt $5-15$m, Cần cải thiện $>15$m).
 6. **Màn hình Thành công Chuẩn SaaS:**
    - Nút sao chép mã UUID 1-click, định dạng ngày giờ gửi chi tiết, các nút hành động tiếp theo.
+
+## 5. GOOGLE MAPS GIS EXPERIENCE — DESIGN SPECIFICATION (BỔ SUNG MAP REDESIGN)
+
+Được áp dụng chuyên biệt cho phân hệ bản đồ GIS (`MapViewTab.tsx`) và widget định vị (`GpsMapPreview.tsx`):
+
+1. **Bảng màu Ghim Ghim (Status Marker Palette):**
+   - Đã phê duyệt (Approved): Xanh ngọc Emerald (`#10b981`), viền trắng 2px, đổ bóng mềm mại `drop-shadow(0 3px 6px rgba(0,0,0,0.35))`.
+   - Chờ duyệt / Mới gửi (Submitted): Xanh dương Blue (`#3b82f6`).
+   - Cần xác minh (Flagged): Vàng hổ phách Amber (`#f59e0b`).
+   - Bị từ chối (Rejected): Đỏ ruby Rose (`#ef4444`).
+   - Trạng thái đang chọn (Active Pin): Phóng to 38px kèm vòng tròn đứt đoạn xoay tròn (`spin animation`).
+2. **Huy hiệu Gom cụm (Clustering Badges):**
+   - Cụm nhỏ (2–9 điểm): Huy hiệu tròn Xanh lam (`#3b82f6`) đường kính 36px kèm hiệu ứng sóng xung động (`ping animation`).
+   - Cụm vừa (10–29 điểm): Huy hiệu tròn Xanh ngọc (`#10b981`) đường kính 44px.
+   - Cụm lớn ($\ge 30$ điểm): Huy hiệu tròn Tím thẫm (`#8b5cf6`) đường kính 52px.
+3. **Thẻ Thông tin Google Maps InfoWindow:**
+   - Bo góc 14px (`rounded-xl`), đổ bóng đa lớp `box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.18)`.
+   - Nút "Chỉ đường (Google Maps)" màu xanh thương hiệu Google (`#1a73e8`), bo góc 6px, bóng đổ tinh tế.
+   - Nút "Sao chép tọa độ" màu trắng viền xám nhẹ, phản hồi "Đã chép" trong 2.5s.
+4. **Thanh Điều khiển Nổi (Floating Controls Group):**
+   - Nền kính mờ `bg-white/95 backdrop-blur-sm`, bo góc 12px, viền xám mỏng `border-slate-200`, bóng đổ trung bình `shadow-md`.
+   - Phím chức năng tối thiểu $36 \times 36$px, phản hồi di chuột `hover:bg-slate-50`.
+5. **Dải Chỉ số KPI Ribbon (Metric Bar):**
+   - Bố cục 5 cột responsive (`grid-cols-2 sm:grid-cols-3 lg:grid-cols-5`), bo góc 12px, icon kích thước 20px nằm trong hộp nền màu mềm.
+

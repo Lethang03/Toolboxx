@@ -3,7 +3,8 @@ import {
   ValidationStatus, WebhookConfig, WebhookDelivery, AiProcessingJob, 
   AuditLog, SystemMetrics, ApiToken, ProjectCollaborator,
   LibraryQuestionBlock, LibraryTemplate, LibraryCollection,
-  DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult
+  DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult,
+  MapProvider, MapLayer, MapBounds, GisMetrics
 } from '../types';
 
 // ==============================================================================
@@ -126,4 +127,20 @@ export interface IAttachmentService {
   uploadStaticMedia(projectId: string, fileName: string, fileType: string, fileSize: number): Promise<StaticMediaAttachment>;
   deleteStaticMedia(projectId: string, mediaId: string): Promise<void>;
 }
+
+export interface IMapService {
+  getMapSubmissions(projectId: string): Promise<Submission[]>;
+  getGisMetrics(projectId: string): Promise<GisMetrics>;
+  calculateBounds(submissions: Submission[]): MapBounds | null;
+  getDirectionsUrl(latitude: number, longitude: number): string;
+  getProviderConfig(): {
+    provider: MapProvider;
+    hasGoogleApiKey: boolean;
+    googleMapsApiKey?: string;
+    googleMapsMapId?: string;
+    defaultCenter: [number, number];
+    defaultZoom: number;
+  };
+}
+
 

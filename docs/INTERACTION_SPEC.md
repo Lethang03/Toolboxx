@@ -56,3 +56,27 @@
 2. **Thao tác hàng loạt (Bulk Actions):**
    - Khi chọn ít nhất 1 checkbox trong bảng, thanh công cụ `Bulk Action Toolbar` trượt từ đáy màn hình lên, cung cấp các nút: "Duyệt tất cả đã chọn", "Từ chối đã chọn", "Xóa đã chọn".
    - Thao tác xóa hàng loạt bắt buộc hiển thị modal xác nhận an toàn.
+
+---
+
+## 4. GIS GOOGLE MAPS EXPERIENCE INTERACTION SPEC (BỔ SUNG MAP REDESIGN)
+
+1. **Khởi tạo và Kích thước Khung nhìn (Container & Dynamic Bounds):**
+   - Sử dụng `ResizeObserver` để tự động gọi `map.invalidateSize()` khi kích thước thay đổi hoặc khi chuyển tab.
+   - Luôn tính toán `fitBounds()` tự động dựa trên tọa độ thực tế của tập dữ liệu dự án.
+   - Trường hợp 1 điểm: Phóng to mức 15. Trường hợp 0 điểm: Căn tâm Gia Lai mặc định kèm banner thông báo.
+2. **Đồng bộ Hai chiều (Two-way Synchronization):**
+   - Click vào bản ghi danh sách bên trái: Bản đồ thực hiện hiệu ứng bay `map.flyTo([lat, lng], 15, { duration: 0.8 })`, làm nổi bật ghim (vòng tròn quay quanh ghim) và mở thẻ thông tin Google Maps InfoWindow.
+   - Click vào ghim trên bản đồ: Làm sáng thẻ tương ứng trong danh sách bên trái và cuộn thẻ vào tầm nhìn.
+3. **Thao tác Gom cụm Điểm khảo sát (Marker Clustering Interaction):**
+   - Khi cự ly thu nhỏ, các điểm gần nhau tự động nhóm thành vòng tròn huy hiệu có số lượng điểm.
+   - Click vào cụm: Tự động tính toán bounding box của các điểm trong cụm và gọi `map.fitBounds(clusterBounds, { padding: [40, 40], maxZoom: 16 })` để bung cụm mượt mà.
+   - Nút chuyển đổi nổi: Nhấn `Cụm: BẬT / TẮT` để chuyển đổi tức thời giữa chế độ gom cụm và chế độ xem toàn bộ ghim đơn lẻ.
+4. **Hành động Thẻ Thông tin (Google Maps Actions):**
+   - **Chỉ đường (Directions):** Bấm nút màu xanh Google Maps mở liên kết định vị `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` trong tab mới.
+   - **Sao chép Tọa độ (Copy Coordinates):** Bấm nút sao chép đưa chuỗi định dạng `${lat.toFixed(6)}, ${lng.toFixed(6)}` vào clipboard và chuyển nút thành icon Check "Đã chép" trong 2.5 giây.
+5. **Chuyển đổi Lớp Bản đồ (Map Layer Switcher):**
+   - Bấm các phím nổi "Bản đồ", "Vệ tinh", "Hỗn hợp", "Địa hình" để thay đổi tile layer theo thời gian thực mà không làm mất trạng thái ghim, cụm hoặc khung nhìn hiện tại.
+6. **Xem trước Vị trí trong Phiếu Khảo sát (Survey Form Geopoint Preview):**
+   - Trong `/forms/:id/fill`, sau khi điều tra viên bấm "Lấy tọa độ GPS", widget bản đồ thu nhỏ hiển thị ngay vị trí với ghim xanh và vòng tròn bán kính sai số. Có nút "Mở Google Maps" và nút "Ẩn/Xem trên bản đồ" linh hoạt.
+

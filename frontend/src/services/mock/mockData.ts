@@ -878,6 +878,92 @@ export const initialSubmissions: Submission[] = [
       consent_ack: 'true'
     },
     attachments: []
+  },
+  {
+    id: 'sub-6',
+    submissionUuid: 'd4a5b6c7-8e9f-4a1b-9c2d-3e4f5a6b7c06',
+    projectId: 'proj-1',
+    formId: 'form-proj-1',
+    formVersion: 'v1.2.0',
+    submittedBy: initialUsers[1],
+    deviceId: 'samsung-galaxy-a54',
+    validationStatus: 'approved',
+    submittedAt: '2026-10-31T14:40:00Z',
+    updatedAt: '2026-10-31T14:40:00Z',
+    location: { latitude: 13.9836, longitude: 108.0005, altitude: 742, accuracy: 2.5 },
+    data: {
+      surveyor_name: 'Nguyễn Văn An',
+      survey_date: '2026-10-31',
+      household_head: 'Rơ Mah Pil',
+      head_gender: 'female',
+      head_age: 41,
+      phone_number: '0988654321',
+      has_farming: 'yes',
+      farming_area: 2800,
+      crops_cultivated: ['coffee', 'pepper'],
+      has_irrigation: 'yes',
+      water_source_main: 'well',
+      household_members_count: 4,
+      notes: 'Hộ lân cận hộ Rơ Châm H’Bích, cùng cụm canh tác cà phê Robusta.',
+      consent_ack: 'true'
+    },
+    attachments: []
+  },
+  {
+    id: 'sub-7',
+    submissionUuid: 'd4a5b6c7-8e9f-4a1b-9c2d-3e4f5a6b7c07',
+    projectId: 'proj-1',
+    formId: 'form-proj-1',
+    formVersion: 'v1.2.0',
+    submittedBy: initialUsers[1],
+    deviceId: 'samsung-galaxy-a54',
+    validationStatus: 'submitted',
+    submittedAt: '2026-10-31T15:00:00Z',
+    updatedAt: '2026-10-31T15:00:00Z',
+    location: { latitude: 13.9840, longitude: 108.0012, altitude: 745, accuracy: 3.1 },
+    data: {
+      surveyor_name: 'Nguyễn Văn An',
+      survey_date: '2026-10-31',
+      household_head: 'Puih Phin',
+      head_gender: 'male',
+      head_age: 50,
+      phone_number: '0977889900',
+      has_farming: 'yes',
+      farming_area: 3500,
+      crops_cultivated: ['rice', 'corn'],
+      has_irrigation: 'no',
+      water_source_main: 'stream',
+      household_members_count: 5,
+      notes: 'Hộ cùng cụm làng Pleiku, mong muốn tham gia dự án cấp nước.',
+      consent_ack: 'true'
+    },
+    attachments: []
+  },
+  {
+    id: 'sub-8',
+    submissionUuid: 'd4a5b6c7-8e9f-4a1b-9c2d-3e4f5a6b7c08',
+    projectId: 'proj-1',
+    formId: 'form-proj-1',
+    formVersion: 'v1.2.0',
+    submittedBy: initialUsers[1],
+    deviceId: 'lenovo-thinkpad-office',
+    validationStatus: 'submitted',
+    submittedAt: '2026-10-31T15:30:00Z',
+    updatedAt: '2026-10-31T15:30:00Z',
+    data: {
+      surveyor_name: 'Trần Thị Mai',
+      survey_date: '2026-10-31',
+      household_head: 'Đinh Thị H’Lan (Phỏng vấn Văn phòng)',
+      head_gender: 'female',
+      head_age: 33,
+      phone_number: '0911223344',
+      has_farming: 'no',
+      water_source_main: 'tap',
+      household_members_count: 3,
+      notes: 'Hộ phỏng vấn trực tiếp tại UBND xã, không thực hiện đo GPS thực địa.',
+      consent_ack: 'true'
+    },
+    attachments: []
   }
 ];
 
@@ -1337,7 +1423,15 @@ export const MockStore = {
   },
 
   getSubmissions: (projectId?: string) => {
-    const all = getStoredOr('submissions', initialSubmissions);
+    let all = getStoredOr('submissions', initialSubmissions);
+    if (all.length < initialSubmissions.length) {
+      const existingIds = new Set(all.map((s: Submission) => s.id));
+      const missing = initialSubmissions.filter(s => !existingIds.has(s.id));
+      if (missing.length > 0) {
+        all = [...all, ...missing];
+        saveStored('submissions', all);
+      }
+    }
     return projectId ? all.filter(s => s.projectId === projectId) : all;
   },
   saveSubmissions: (subs: Submission[]) => saveStored('submissions', subs),

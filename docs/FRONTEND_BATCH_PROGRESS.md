@@ -21,7 +21,7 @@
 | **ĐỢT 04** | **Module I: Advanced Submission Management**| ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Data table nâng cao, bộ lọc đa cột, xem tệp đính kèm, sửa bản ghi |
 | **ĐỢT 04** | **Module J: Field Data Collection UX** | ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Hàng đợi nộp bài offline, quản lý trạng thái đồng bộ, retry queue |
 | **ĐỢT 05** | **Module K: Advanced Reports** | ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Báo cáo trực quan hóa, biểu đồ phân tích tùy chỉnh, bộ lọc báo cáo |
-| **ĐỢT 05** | **Module L: Advanced GIS Map** | ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Bản đồ điểm khảo sát, gom cụm (Clustering), lọc lớp layer & GeoJSON |
+| **ĐỢT 05** | **Module L: Advanced GIS Map (Google Maps Experience)** | ✅ | ✅ | ✅ | ✅ | **COMPLETED** | Google Maps Experience Redesign: Dual Provider (Google Maps + CARTO), 4 lớp (Roadmap, Satellite, Hybrid, Terrain), gom cụm động (Clustering), InfoWindow, chỉ đường, KPI ribbon, 35/35 tests PASS |
 | **ĐỢT 05** | **Module M: Data Export Management** | ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Xuất dữ liệu đa định dạng (XLSX, CSV, GeoJSON, KML) kèm tiến trình |
 | **ĐỢT 06** | **Module N: Organization Management** | ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Quản trị tổ chức, lời mời thành viên, phân quyền nhóm & tài nguyên |
 | **ĐỢT 06** | **Module O: Account Security & SSO Settings**| ⏳ | ⏳ | ⏳ | ⏳ | **NOT STARTED** | Cài đặt bảo mật MFA, API Tokens, quản lý phiên và cấu hình SSO/SAML |

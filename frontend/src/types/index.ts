@@ -374,4 +374,42 @@ export interface XlsformImportResult {
   errors: string[];
 }
 
+// ------------------------------------------------------------------------------
+// GIS & GOOGLE MAPS TYPES (MODULE GIS / REDESIGN)
+// ------------------------------------------------------------------------------
+
+export type MapProvider = 'google-maps' | 'carto-voyager' | 'carto-positron';
+
+export type MapLayer = 'roadmap' | 'satellite' | 'hybrid' | 'terrain';
+
+export interface MapCoordinates {
+  latitude: number;
+  longitude: number;
+  altitude?: number;
+  accuracy?: number;
+}
+
+export interface MapBounds {
+  southWest: [number, number];
+  northEast: [number, number];
+}
+
+export interface GisMetrics {
+  totalCount: number;
+  withGpsCount: number;
+  withoutGpsCount: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+  flaggedCount: number;
+}
+
+export interface MapClusterItem {
+  id: string;
+  count: number;
+  center: [number, number];
+  submissions: Submission[];
+}
+
+
 

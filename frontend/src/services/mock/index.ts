@@ -1053,3 +1053,6 @@ export const mockAttachmentService: IAttachmentService = {
     MockStore.saveStaticMedia(all);
   },
 };
+
+export { mockMapService } from './mockMapService';
+

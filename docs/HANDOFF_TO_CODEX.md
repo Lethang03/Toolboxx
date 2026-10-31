@@ -77,6 +77,9 @@ flowchart TD
    - `AuditService`
    - `AdminService`
    - `OrgService`
+   - `LibraryService` (Quản lý templates, blocks, collections)
+   - `AttachmentService` (Quản lý dynamic linked projects & static media)
+   - `MapService` (`IMapService` quản lý GIS points, bounds, metrics, Google Maps Provider)
 2. **File `src/services/index.ts`:** Điểm xuất (export) duy nhất mà các Component UI import:
    ```typescript
    // Hiện tại (M01 Frontend Audit & Mock):
@@ -125,3 +128,12 @@ Khi người dùng ra chỉ thị bắt đầu triển khai Backend:
 13. `docs/SURVEY_INTERACTION_TEST.md`: Ma trận 29 kịch bản kiểm thử tự động tương tác Playwright.
 14. `docs/SURVEY_RESPONSIVE_REPORT.md`: Báo cáo đo kiểm responsive trên 6 độ phân giải (360px - 1440px).
 15. `docs/SURVEY_BEFORE_AFTER.md`: Báo cáo đối chiếu 10 tiêu chí trước và sau khi thiết kế lại kèm ảnh chụp màn hình.
+
+### 4.3. Hồ sơ Bản đồ Trải nghiệm Google Maps (Google Maps Experience Redesign)
+16. `docs/GOOGLE_MAPS_REDESIGN_REPORT.md`: Báo cáo tổng thể nâng cấp bản đồ GIS theo trải nghiệm Google Maps, giải quyết triệt để lỗi ocean view, kiến trúc Dual Provider và tích hợp phiếu khảo sát.
+17. `docs/MAP_PROVIDER_ARCHITECTURE.md`: Đặc tả kiến trúc Dual Provider (Google Maps JavaScript API v3 & CARTO Voyager Fallback), giải thuật Spatial Clustering và kế hoạch tích hợp PostGIS.
+18. `docs/MAP_FEATURE_MATRIX.md`: Ma trận đối chuẩn 20 tính năng bản đồ giữa KoboToolbox và Munashi Toolbox.
+19. `docs/MAP_INTERACTION_TEST_REPORT.md`: Báo cáo kiểm thử 35/35 kịch bản tự động trên Playwright với 0 lỗi console.
+20. `docs/MAP_API_CONFIGURATION.md`: Hướng dẫn cấu hình `VITE_GOOGLE_MAPS_API_KEY`, `VITE_GOOGLE_MAPS_MAP_ID`, hạn mức ngân sách và cơ chế fallback an toàn.
+21. `docs/MAP_BEFORE_AFTER.md`: Báo cáo so sánh trực quan Before / After kèm 6 ảnh chụp màn hình đối chứng.
+
