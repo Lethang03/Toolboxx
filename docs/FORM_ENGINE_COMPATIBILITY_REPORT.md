@@ -33,3 +33,4 @@ Munashi Toolbox Survey Engine được thiết kế và đối chiếu trực ti
 
 ## 3. KẾT LUẬN
 Survey Engine của Munashi Toolbox hoàn toàn tương thích với đặc tả biểu mẫu KoboToolbox, đảm bảo khi Codex triển khai Backend Django và PyXForm/Enketo, toàn bộ dữ liệu biểu mẫu sẽ liên kết thông suốt không có xung đột.
+

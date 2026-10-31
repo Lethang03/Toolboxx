@@ -84,3 +84,4 @@
 
 ## 4. KẾ HOẠCH BÀN GIAO CHO CODEX
 Frontend đã hoàn thiện 100% tài liệu và bộ test Playwright. Codex có thể chạy lệnh `npm test` hoặc `node frontend/tests/...` bất kỳ lúc nào để thẩm tra sự ổn định của frontend trước khi triển khai các API endpoints.
+

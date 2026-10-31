@@ -16,10 +16,14 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentOrg, setCurrentOrg] = useState<Organization | null>(null);
 
   const refreshOrgs = async () => {
-    const list = await orgService.getOrganizations();
-    setOrganizations(list);
-    if (list.length > 0 && !currentOrg) {
-      setCurrentOrg(list[0]);
+    try {
+      const list = await orgService.getOrganizations();
+      setOrganizations(list || []);
+      if (list && list.length > 0 && !currentOrg) {
+        setCurrentOrg(list[0]);
+      }
+    } catch {
+      setOrganizations([]);
     }
   };
 

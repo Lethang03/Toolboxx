@@ -49,3 +49,4 @@ Munashi Toolbox áp dụng mô hình thiết kế **Adapter Pattern** kết hợ
    - Khi `MockStore` phát hiện số lượng bản ghi lưu trong `localStorage` ít hơn bộ dữ liệu mặc định mới cập nhật, cơ chế đối chiếu Set sẽ tự động bổ sung các bản ghi mới mà không ghi đè mất mát dữ liệu do người dùng tạo trong phiên làm việc.
 3. **Mô phỏng độ trễ mạng thực tế (Network Latency Simulation):**
    - Mọi hàm trong Mock Service đều gọi `await delay(100-300ms)` để mô phỏng chính xác độ trễ mạng HTTP REST API, đảm bảo giao diện hiển thị trạng thái loading spinner và disabled button đúng như môi trường sản xuất.
+

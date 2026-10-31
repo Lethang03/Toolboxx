@@ -33,6 +33,13 @@ async function runBatch06Tests() {
     // SETUP: Verify access to protected dashboard
     // -------------------------------------------------------------
     console.log('--- Step 0: Dashboard Access Setup ---');
+    await page.goto(`${BASE_URL}/login`, { waitUntil: 'networkidle' });
+    if (await page.locator('input[type="email"]').isVisible()) {
+      await page.fill('input[type="email"]', 'admin@munashi.org');
+      await page.fill('input[type="password"]', 'Admin@123456');
+      await page.click('button[type="submit"]');
+      await page.waitForTimeout(1000);
+    }
     await page.goto(`${BASE_URL}/dashboard`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(800);
     assert(page.url().includes('/dashboard'), '0.1 Authenticated and reached dashboard');

@@ -63,3 +63,7 @@ build/
 .DS_Store
 Thumbs.db
 
+
+# Test artifacts
+tests/screenshots/
+*.png

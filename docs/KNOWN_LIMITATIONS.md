@@ -1,18 +1,23 @@
-# KNOWN LIMITATIONS & EDGE CASES (FRONTEND) — MUNASHI TOOLBOX
+# MUNASHI TOOLBOX — KNOWN LIMITATIONS & ROADMAP
 
-**Mục tiêu:** Ghi nhận các trường hợp biên và giới hạn của tầng giao diện.  
+## I. HIỆN TRẠNG ĐÃ HOÀN TẤT (PHASE 2 BATCH 01)
+Các module nền tảng đã hoàn thành tích hợp backend, cơ sở dữ liệu thật, API thật và kiểm thử E2E:
+1. **Module 01: Infrastructure & Database** — Django 6.1 + DRF + SQLite/PostgreSQL Dual-Engine + Health Check + OpenAPI 3.0.
+2. **Module 02: Authentication & Security** — Register, Login, Logout, JWT, TOTP MFA, API Tokens, Audit Logging.
+3. **Module 03: Organization & RBAC** — Tổ chức, Thành viên, Phân quyền 4 cấp, Lời mời, Quota định mức.
 
 ---
 
-## 1. GIỚI HẠN HIỂN THỊ BIỂU MẪU LỚN
-- Đối với các biểu mẫu có trên 200 câu hỏi trong cùng một trang, việc render DOM đồng loạt có thể gây giật khung hình trên thiết bị di động cấu hình yếu.
-- **Giải pháp:** Sử dụng cơ chế phân trang biểu mẫu theo nhóm (Page-per-group) hoặc ảo hóa danh sách (Virtual List).
+## II. GIỚI HẠN VÀ KẾ HOẠCH NÂNG CẤP TRONG CÁC ĐỢT TIẾP THEO
 
-## 2. LƯU TRỮ OFFLINE & TỆP ĐA PHƯƠNG TIỆN
-- Trình duyệt di động (Safari iOS, Chrome Android) có hạn mức lưu trữ IndexedDB tùy thuộc vào dung lượng trống của thiết bị. Khi lưu quá 50 ảnh độ phân giải cao ngoại tuyến, trình duyệt có thể kích hoạt cảnh báo hạn mức.
-- **Giải pháp:** Tự động nén ảnh (Client-side image resizing) xuống độ phân giải Full HD (1920x1080) và chất lượng JPEG 85% trước khi lưu vào IndexedDB.
-
-## 3. TƯƠNG THÍCH ĐA TRÌNH DUYỆT
-- GPS Geolocation API yêu cầu ngữ cảnh bảo mật (`HTTPS` hoặc `localhost`). Nếu truy cập qua địa chỉ IP HTTP thông thường (`http://192.168.1.x`), trình duyệt sẽ chặn chức năng định vị GPS.
-- **Giải pháp:** Bắt buộc triển khai SSL/TLS qua Nginx hoặc cấu hình reverse proxy trong môi trường thử nghiệm.
-
+1. **Module 04: Project Management & Module 05: Form Asset:**
+   - Hiện tại các dự án (Projects) và biểu mẫu (Form Schema) tại frontend đang sử dụng Mock Service Adapter lưu trên `localStorage`.
+   - Sẽ được chuyển đổi sang Model `Project`, `FormAsset`, `FormVersion` trong Đợt 02.
+2. **Module 06: Form Engine Integration:**
+   - Form Builder và Survey Engine đã hoàn thiện thuật toán tương thích XLSForm tại frontend.
+   - PoC tích hợp với `pyxform` trên backend sẽ hoàn thiện trong Đợt 02 để hỗ trợ parse trực tiếp file Excel `.xlsx` sang XForm XML và JSON Schema.
+3. **Module 08: Submission Management & Media:**
+   - Dữ liệu gửi phiếu điều tra thực địa hiện lưu cục bộ trong `munashi_toolbox_submissions`.
+   - Sẽ được kết nối API nhận bản ghi thực tế `/api/v1/submissions/` trong Đợt 03.
+4. **Module 10: OpenRosa Protocol:**
+   - Chuẩn bị tiếp nhận trực tiếp dữ liệu từ KoboCollect trong Đợt 04.

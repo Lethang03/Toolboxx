@@ -41,3 +41,4 @@
 2. **Không lỗi Console (Zero Console Errors):** Không có uncaught exceptions hay syntax errors trong quá trình thực thi.
 3. **Phản hồi tương tác (Interactive Feedback):** Mọi thao tác đều có thông báo Toast Notification, cập nhật UI tức thời và đồng bộ MockStore.
 4. **Bảo toàn dữ liệu (Data Persistence):** Mọi thay đổi dữ liệu được đồng bộ bền vững trong `localStorage` qua `STORAGE_PREFIX = 'munashi_toolbox_'`.
+

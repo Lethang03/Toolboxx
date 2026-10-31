@@ -6,7 +6,7 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
+  login: (email: string, pass: string, otp?: string) => Promise<void>;
   register: (email: string, pass: string, fullName: string) => Promise<void>;
   logout: () => Promise<void>;
   verifyMfa: (code: string) => Promise<boolean>;
@@ -25,11 +25,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  const login = async (email: string, pass: string) => {
+  const login = async (email: string, pass: string, otp?: string) => {
     setIsLoading(true);
-    const { user: loggedInUser } = await authService.login(email, pass);
-    setUser(loggedInUser);
-    setIsLoading(false);
+    try {
+      const { user: loggedInUser } = await authService.login(email, pass, otp);
+      setUser(loggedInUser);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const register = async (email: string, pass: string, fullName: string) => {

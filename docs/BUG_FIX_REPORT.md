@@ -73,3 +73,4 @@ Trong suốt quá trình kiểm thử tự động trên trình duyệt thực t
 
 ## 3. KẾT LUẬN KIỂM THỬ HỒI QUY
 Sau khi áp dụng toàn bộ các giải pháp trên, toàn bộ 328 bài kiểm thử tự động đã chạy lại và đạt **tỷ lệ thành công 100% (328/328 PASS)**. Không phát hiện bất kỳ lỗi hồi quy (regression) nào.
+

@@ -382,28 +382,32 @@ export const ProfilePage: React.FC = () => {
               </div>
             )}
 
-            <div id="api-tokens-list" className="divide-y divide-slate-100 text-xs">
-              {tokens.map((tok) => (
-                <div id={`api-token-row-${tok.id}`} key={tok.id} className="py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-slate-900">{tok.name}</div>
-                    <div className="text-[11px] font-mono text-slate-500 mt-0.5 flex items-center gap-2">
-                      <span className="bg-slate-100 px-1.5 py-0.2 rounded">{tok.tokenPrefix}</span>
-                      <span>• Tạo ngày: {new Date(tok.createdAt).toLocaleDateString('vi-VN')}</span>
-                      {tok.lastUsedAt && <span>• Dùng lần cuối: {new Date(tok.lastUsedAt).toLocaleDateString('vi-VN')}</span>}
+            <div id="api-tokens-list" className="divide-y divide-slate-100 text-xs min-h-[2.5rem]">
+              {tokens.length === 0 ? (
+                <div className="py-3 text-center text-slate-400">Chưa có API Token nào được cấp</div>
+              ) : (
+                tokens.map((tok) => (
+                  <div id={`api-token-row-${tok.id}`} key={tok.id} className="py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-slate-900">{tok.name}</div>
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5 flex items-center gap-2">
+                        <span className="bg-slate-100 px-1.5 py-0.2 rounded">{tok.tokenPrefix}</span>
+                        <span>• Tạo ngày: {new Date(tok.createdAt).toLocaleDateString('vi-VN')}</span>
+                        {tok.lastUsedAt && <span>• Dùng lần cuối: {new Date(tok.lastUsedAt).toLocaleDateString('vi-VN')}</span>}
+                      </div>
                     </div>
-                  </div>
 
-                  <button
-                    id={`btn-revoke-token-${tok.id}`}
-                    onClick={() => handleRevokeToken(tok.id, tok.name)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                    title="Thu hồi token"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      id={`btn-revoke-token-${tok.id}`}
+                      onClick={() => handleRevokeToken(tok.id, tok.name)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                      title="Thu hồi token"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </Card>
 

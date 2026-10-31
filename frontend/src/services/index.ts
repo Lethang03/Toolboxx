@@ -1,8 +1,6 @@
 // ==============================================================================
 // SERVICE EXPORT LAYER — ADAPTER PATTERN
 // ==============================================================================
-// Note for Codex: To switch from Mock to Real Backend API, replace these mock instances
-// with real HTTP Axios API client implementations implementing the same interfaces.
 
 import { 
   mockAuthService, mockOrgService, mockProjectService, mockFormService, 
@@ -11,19 +9,26 @@ import {
   mockLibraryService, mockAttachmentService, mockMapService
 } from './mock';
 
-export const authService = mockAuthService;
-export const orgService = mockOrgService;
+import { realAuthService, realOrgService, realAuditService } from './api';
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+
+// Batch 01 Modules (Integrated with Real Production Django Backend)
+export const authService = USE_MOCK ? mockAuthService : realAuthService;
+export const orgService = USE_MOCK ? mockOrgService : realOrgService;
+export const auditService = USE_MOCK ? mockAuditService : realAuditService;
+
+// Remaining Modules (Integrated in subsequent batches)
 export const projectService = mockProjectService;
 export const formService = mockFormService;
 export const submissionService = mockSubmissionService;
 export const reportService = mockReportService;
 export const webhookService = mockWebhookService;
 export const aiService = mockAiService;
-export const auditService = mockAuditService;
 export const adminService = mockAdminService;
 export const libraryService = mockLibraryService;
 export const attachmentService = mockAttachmentService;
 export const mapService = mockMapService;
 
 export * from './types';
-
+export * from './api';

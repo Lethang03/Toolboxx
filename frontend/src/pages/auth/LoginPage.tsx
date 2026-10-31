@@ -25,16 +25,14 @@ export const LoginPage: React.FC = () => {
 
     setIsLoading(true);
     try {
-      // If admin, simulate MFA prompt
-      if (email.includes('admin')) {
-        setMfaModal(true);
-        setIsLoading(false);
-        return;
-      }
       await login(email, password);
       success('Đăng nhập thành công', `Chào mừng quay trở lại hệ thống`);
       navigate('/dashboard');
-    } catch {
+    } catch (err: any) {
+      if (err?.mfa_required || err?.data?.mfa_required) {
+        setMfaModal(true);
+        return;
+      }
       error('Đăng nhập thất bại', 'Email hoặc mật khẩu không chính xác');
     } finally {
       setIsLoading(false);
@@ -43,17 +41,18 @@ export const LoginPage: React.FC = () => {
 
   const handleMfaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!otpCode) return;
     setIsLoading(true);
-    const valid = await verifyMfa(otpCode);
-    if (valid) {
-      await login(email, password);
+    try {
+      await login(email, password, otpCode);
       success('Xác thực MFA thành công', 'Đã cấp quyền truy cập hệ thống');
       setMfaModal(false);
       navigate('/dashboard');
-    } else {
+    } catch {
       error('Mã OTP không hợp lệ', 'Vui lòng kiểm tra lại mã 6 chữ số');
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   return (
