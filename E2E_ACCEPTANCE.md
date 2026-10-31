@@ -40,3 +40,4 @@
 
 ## 2. QUY TRÌNH NGHIỆM THU
 Kịch bản 25 bước này sẽ được tự động hóa bằng **Playwright** và script kiểm thử API Python. Bất kỳ bước nào không đạt kết quả kỳ vọng sẽ được đánh dấu `FAIL` và chặn quá trình bàn giao hoàn tất cho đến khi được vá lỗi triệt để.
+

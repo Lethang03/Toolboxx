@@ -37,3 +37,4 @@
 1. **Unauthenticated Guard:** Nếu người dùng chưa đăng nhập cố gắng truy cập bất kỳ route nào thuộc danh mục `Protected`, hệ thống tự động lưu URL đích vào `redirect_to` và chuyển hướng về `/login`.
 2. **Permission Guard:** Nếu người dùng cố gắng vào `/projects/:id/settings` hoặc `/projects/:id/builder` mà không có quyền quản lý dự án, giao diện hiển thị thông báo lỗi `403 Forbidden - Bạn không có quyền truy cập khu vực này`.
 3. **Draft Preservation:** Khi người dùng đang thao tác trên `/projects/:id/builder` và có thay đổi chưa lưu, nếu cố gắng chuyển sang route khác, trình duyệt sẽ hiển thị cảnh báo `Bạn có chắc muốn rời đi? Dữ liệu chưa lưu sẽ bị mất`.
+

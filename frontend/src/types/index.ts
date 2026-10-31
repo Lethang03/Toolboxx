@@ -1,0 +1,274 @@
+// ==============================================================================
+// MUNASHI TOOLBOX — CORE TYPES SPECIFICATION
+// ==============================================================================
+
+export type UserRole = 'superadmin' | 'org_owner' | 'project_manager' | 'form_designer' | 'analyst' | 'collector' | 'viewer';
+
+export interface User {
+  id: string;
+  email: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  isVerified: boolean;
+  mfaEnabled: boolean;
+  createdAt: string;
+  avatarUrl?: string;
+}
+
+export interface ApiToken {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  expiresAt?: string;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  ownerId: string;
+  memberCount: number;
+  projectCount: number;
+  createdAt: string;
+}
+
+export interface OrganizationMember {
+  id: string;
+  organizationId: string;
+  userId: string;
+  user: User;
+  role: 'owner' | 'admin' | 'member' | 'guest';
+  joinedAt: string;
+}
+
+export type ProjectSector = 'agriculture' | 'health' | 'education' | 'forestry' | 'humanitarian' | 'environment' | 'other';
+
+export interface Project {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  organizationId: string;
+  createdById: string;
+  status: 'draft' | 'deployed' | 'archived';
+  sector: ProjectSector;
+  country: string;
+  submissionCount: number;
+  formVersion: string;
+  lastSubmissionAt?: string;
+  isPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectCollaborator {
+  id: string;
+  projectId: string;
+  userId: string;
+  user: User;
+  permissionLevel: 'manager' | 'form_designer' | 'analyst' | 'collector' | 'viewer';
+  grantedAt: string;
+}
+
+// ------------------------------------------------------------------------------
+// FORM BUILDER TYPES (20+ types matching KoboToolbox / XLSForm)
+// ------------------------------------------------------------------------------
+
+export type QuestionType =
+  | 'text'
+  | 'integer'
+  | 'decimal'
+  | 'select_one'
+  | 'select_multiple'
+  | 'geopoint'
+  | 'image'
+  | 'audio'
+  | 'video'
+  | 'date'
+  | 'time'
+  | 'datetime'
+  | 'note'
+  | 'calculate'
+  | 'barcode'
+  | 'acknowledge'
+  | 'begin_group'
+  | 'end_group'
+  | 'begin_repeat'
+  | 'end_repeat';
+
+export interface ChoiceOption {
+  id: string;
+  name: string; // Machine code
+  label: Record<string, string>; // Multi-language label { vi: 'Có', en: 'Yes' }
+  filterValue?: string;
+}
+
+export interface ChoiceList {
+  id: string;
+  name: string;
+  options: ChoiceOption[];
+}
+
+export interface SkipLogicRule {
+  field: string;
+  operator: 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'contains';
+  value: string;
+}
+
+export interface Question {
+  id: string;
+  name: string; // XML variable name, e.g. "household_head"
+  type: QuestionType;
+  label: Record<string, string>; // { vi: 'Họ và tên chủ hộ' }
+  hint?: Record<string, string>;
+  required: boolean;
+  relevant?: string; // XLSForm skip logic expression
+  constraint?: string; // Validation expression
+  constraintMessage?: Record<string, string>;
+  calculation?: string; // Math expression for calculate type
+  choiceListName?: string; // Linked choice list for select_one / select_multiple
+  order: number;
+  groupId?: string; // Parent group/repeat id
+}
+
+export interface FormSchema {
+  id: string;
+  projectId: string;
+  title: string;
+  version: string;
+  defaultLanguage: string;
+  languages: string[];
+  questions: Question[];
+  choiceLists: Record<string, ChoiceOption[]>;
+  deployedAt?: string;
+  updatedAt: string;
+}
+
+// ------------------------------------------------------------------------------
+// SUBMISSION TYPES
+// ------------------------------------------------------------------------------
+
+export type ValidationStatus = 'submitted' | 'approved' | 'rejected' | 'flagged';
+
+export interface SubmissionAttachment {
+  id: string;
+  submissionId: string;
+  fileName: string;
+  fileType: 'image' | 'audio' | 'video' | 'file';
+  mimeType: string;
+  fileSize: number;
+  url: string;
+  createdAt: string;
+}
+
+export interface GeoLocation {
+  latitude: number;
+  longitude: number;
+  altitude?: number;
+  accuracy?: number;
+}
+
+export interface Submission {
+  id: string;
+  submissionUuid: string;
+  projectId: string;
+  formId: string;
+  formVersion: string;
+  submittedBy?: User;
+  deviceId?: string;
+  validationStatus: ValidationStatus;
+  data: Record<string, any>; // Dynamic answers
+  location?: GeoLocation;
+  attachments: SubmissionAttachment[];
+  submittedAt: string;
+  updatedAt: string;
+}
+
+// ------------------------------------------------------------------------------
+// REPORT & ANALYTICS TYPES
+// ------------------------------------------------------------------------------
+
+export interface MetricSummary {
+  totalSubmissions: number;
+  approvedCount: number;
+  rejectedCount: number;
+  pendingCount: number;
+  avgCompletionTimeMinutes: number;
+  activeCollectors: number;
+}
+
+export interface ChartDataPoint {
+  label: string;
+  count: number;
+  percentage?: number;
+}
+
+// ------------------------------------------------------------------------------
+// WEBHOOK & AI & AUDIT TYPES
+// ------------------------------------------------------------------------------
+
+export interface WebhookConfig {
+  id: string;
+  projectId: string;
+  name: string;
+  targetUrl: string;
+  secretToken: string;
+  isActive: boolean;
+  events: ('submission.created' | 'submission.updated' | 'submission.validated')[];
+  createdAt: string;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  webhookId: string;
+  submissionUuid: string;
+  eventType: string;
+  responseCode: number;
+  status: 'success' | 'failed';
+  deliveredAt: string;
+  durationMs: number;
+  error?: string;
+}
+
+export interface AiProcessingJob {
+  id: string;
+  submissionId: string;
+  attachmentId?: string;
+  taskType: 'transcription' | 'translation' | 'sentiment_analysis';
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  inputSnippet: string;
+  resultText?: string;
+  confidenceScore?: number;
+  startedAt: string;
+  completedAt?: string;
+}
+
+export interface AuditLog {
+  id: string;
+  userId: string;
+  userName: string;
+  action: 'LOGIN' | 'CREATE_PROJECT' | 'UPDATE_FORM' | 'DEPLOY_FORM' | 'EDIT_SUBMISSION' | 'VALIDATE_SUBMISSION' | 'DELETE_SUBMISSION' | 'EXPORT_DATA' | 'UPDATE_PERMISSION';
+  resourceType: string;
+  resourceId: string;
+  ipAddress: string;
+  timestamp: string;
+  changesDiff?: Record<string, { before: any; after: any }>;
+}
+
+export interface SystemMetrics {
+  serverStatus: 'healthy' | 'degraded' | 'down';
+  dbStatus: 'connected';
+  redisStatus: 'connected';
+  celeryWorkers: number;
+  totalProjects: number;
+  totalSubmissions: number;
+  storageUsedBytes: number;
+  storageLimitBytes: number;
+  cpuUsagePercent: number;
+  memoryUsagePercent: number;
+}

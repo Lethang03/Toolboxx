@@ -1,0 +1,206 @@
+import React from 'react';
+import { Loader2, X } from 'lucide-react';
+
+// ==============================================================================
+// REUSABLE UI PRIMITIVES
+// ==============================================================================
+
+interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
+  size?: 'sm' | 'md' | 'lg';
+  isLoading?: boolean;
+  leftIcon?: React.ReactNode;
+  rightIcon?: React.ReactNode;
+}
+
+export const Button: React.FC<ButtonProps> = ({
+  children,
+  variant = 'primary',
+  size = 'md',
+  isLoading = false,
+  leftIcon,
+  rightIcon,
+  className = '',
+  disabled,
+  ...props
+}) => {
+  const base = 'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
+
+  const variants = {
+    primary: 'bg-primary-600 hover:bg-primary-700 text-white focus:ring-primary-500 shadow-sm shadow-primary-500/20',
+    secondary: 'bg-slate-800 hover:bg-slate-900 text-white focus:ring-slate-700 shadow-sm',
+    outline: 'border border-slate-300 hover:bg-slate-100 text-slate-700 focus:ring-slate-400 bg-white',
+    danger: 'bg-rose-600 hover:bg-rose-700 text-white focus:ring-rose-500 shadow-sm shadow-rose-500/20',
+    ghost: 'hover:bg-slate-100 text-slate-600 hover:text-slate-900 focus:ring-slate-300',
+  };
+
+  const sizes = {
+    sm: 'text-xs px-2.5 py-1.5 gap-1.5',
+    md: 'text-sm px-4 py-2 gap-2',
+    lg: 'text-base px-5 py-2.5 gap-2.5',
+  };
+
+  return (
+    <button
+      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
+      disabled={disabled || isLoading}
+      {...props}
+    >
+      {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : leftIcon}
+      {children}
+      {!isLoading && rightIcon}
+    </button>
+  );
+};
+
+// ------------------------------------------------------------------------------
+// BADGE
+// ------------------------------------------------------------------------------
+
+interface BadgeProps {
+  children: React.ReactNode;
+  variant?: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+  size?: 'sm' | 'md';
+}
+
+export const Badge: React.FC<BadgeProps> = ({ children, variant = 'neutral', size = 'sm' }) => {
+  const variants = {
+    primary: 'bg-primary-50 text-primary-700 border-primary-200',
+    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    warning: 'bg-amber-50 text-amber-700 border-amber-200',
+    danger: 'bg-rose-50 text-rose-700 border-rose-200',
+    info: 'bg-sky-50 text-sky-700 border-sky-200',
+    neutral: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+
+  const sizes = {
+    sm: 'text-xs px-2 py-0.5',
+    md: 'text-sm px-2.5 py-1',
+  };
+
+  return (
+    <span className={`inline-flex items-center font-medium rounded-md border ${variants[variant]} ${sizes[size]}`}>
+      {children}
+    </span>
+  );
+};
+
+// ------------------------------------------------------------------------------
+// MODAL
+// ------------------------------------------------------------------------------
+
+interface ModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
+}
+
+export const Modal: React.FC<ModalProps> = ({
+  isOpen,
+  onClose,
+  title,
+  description,
+  children,
+  maxWidth = 'lg',
+}) => {
+  if (!isOpen) return null;
+
+  const maxW = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-lg',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+  }[maxWidth];
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto">
+      <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" onClick={onClose} />
+      <div className="flex min-h-full items-center justify-center p-4 text-center">
+        <div className={`w-full ${maxW} transform overflow-hidden rounded-2xl bg-white p-6 text-left align-middle shadow-xl transition-all relative border border-slate-200`}>
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+              {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
+            </div>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 rounded-lg p-1 hover:bg-slate-100 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="mt-4">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ------------------------------------------------------------------------------
+// DRAWER
+// ------------------------------------------------------------------------------
+
+interface DrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+  width?: 'md' | 'lg' | 'xl' | '2xl';
+}
+
+export const Drawer: React.FC<DrawerProps> = ({
+  isOpen,
+  onClose,
+  title,
+  children,
+  width = 'xl',
+}) => {
+  if (!isOpen) return null;
+
+  const w = {
+    md: 'max-w-md',
+    lg: 'max-w-lg',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+  }[width];
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden">
+      <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity" onClick={onClose} />
+      <div className="fixed inset-y-0 right-0 flex pl-10 max-w-full">
+        <div className={`w-screen ${w} bg-white shadow-2xl border-l border-slate-200 flex flex-col`}>
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+            <h3 className="text-base font-bold text-slate-900">{title}</h3>
+            <button
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 rounded-lg p-1 hover:bg-slate-200 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-6">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ------------------------------------------------------------------------------
+// CARD
+// ------------------------------------------------------------------------------
+
+export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => {
+  return (
+    <div className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 ${className}`}>
+      {children}
+    </div>
+  );
+};

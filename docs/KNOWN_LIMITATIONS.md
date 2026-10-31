@@ -15,3 +15,4 @@
 ## 3. TƯƠNG THÍCH ĐA TRÌNH DUYỆT
 - GPS Geolocation API yêu cầu ngữ cảnh bảo mật (`HTTPS` hoặc `localhost`). Nếu truy cập qua địa chỉ IP HTTP thông thường (`http://192.168.1.x`), trình duyệt sẽ chặn chức năng định vị GPS.
 - **Giải pháp:** Bắt buộc triển khai SSL/TLS qua Nginx hoặc cấu hình reverse proxy trong môi trường thử nghiệm.
+

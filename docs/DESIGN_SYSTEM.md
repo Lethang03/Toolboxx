@@ -45,3 +45,4 @@
 3. **Data Table:** Hỗ trợ Sticky Header, Checkbox chọn nhiều dòng (Bulk Selection), Sắp xếp theo cột (Sortable), Phân trang (Pagination) và Bộ lọc nhanh.
 4. **Modals & Drawers:** Hiển thị mượt mà với backdrop mờ (`backdrop-blur-sm`), tự động khóa cuộn trang nền (`overflow-hidden`).
 5. **Toast Notifications:** Thông báo phản hồi xuất hiện góc trên bên phải, tự động biến mất sau 4.000ms.
+

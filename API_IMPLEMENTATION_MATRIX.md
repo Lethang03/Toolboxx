@@ -64,3 +64,4 @@
 | **M14** | File Storage | `/api/v1/files/{id}/` | GET | Permitted User | Tải về tệp có ký số (Signed Download URL) | IN PROGRESS |
 | **M15** | System Admin | `/api/v1/admin/health/` | GET | SuperAdmin | Kiểm tra sức khỏe hệ thống, DB, Redis, Celery | IN PROGRESS |
 | **M15** | System Admin | `/api/v1/admin/metrics/` | GET | SuperAdmin | Thống kê dung lượng lưu trữ, số submission | IN PROGRESS |
+

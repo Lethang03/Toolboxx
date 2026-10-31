@@ -243,3 +243,4 @@ erDiagram
 - Tạo 5 tài khoản thử nghiệm theo các role: `superadmin@munashi.org`, `org_owner@munashi.org`, `project_manager@munashi.org`, `collector@munashi.org`, `viewer@munashi.org`.
 - Tạo 1 biểu mẫu khảo sát hộ dân đầy đủ 20 loại câu hỏi: text, integer, decimal, select_one, select_multiple, geopoint, image, audio, date, time, barcode, calculate, repeat group, skip logic.
 - Tạo 100 bản ghi submission mẫu kèm dữ liệu GPS thực tế tại Việt Nam để kiểm thử bản đồ và báo cáo.
+

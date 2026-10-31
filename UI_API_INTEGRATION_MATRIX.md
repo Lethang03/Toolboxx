@@ -40,3 +40,4 @@
 1. **Interceptor Authentication:** Axios client tự động gắn Header `Authorization: Bearer <token>` vào mọi request. Khi gặp mã lỗi `401 Unauthorized`, tự động gọi `/api/v1/auth/refresh/` để cấp lại token mà không gián đoạn trải nghiệm người dùng.
 2. **Offline-First Resilience:** Giao diện thu thập dữ liệu web sử dụng Service Worker và IndexedDB để lưu trữ bản ghi khảo sát khi thiết bị mất kết nối Internet, hỗ trợ bấm "Đồng bộ ngay" khi có kết nối trở lại.
 3. **No Mock Fallback:** Khi module backend đã hoàn thiện, toàn bộ mock data generator trong frontend bị gỡ bỏ, đảm bảo mọi dữ liệu hiển thị đều đến từ database PostgreSQL.
+

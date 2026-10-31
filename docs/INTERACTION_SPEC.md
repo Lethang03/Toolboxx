@@ -37,3 +37,4 @@
 2. **Thao tác hàng loạt (Bulk Actions):**
    - Khi chọn ít nhất 1 checkbox trong bảng, thanh công cụ `Bulk Action Toolbar` trượt từ đáy màn hình lên, cung cấp các nút: "Duyệt tất cả đã chọn", "Từ chối đã chọn", "Xóa đã chọn".
    - Thao tác xóa hàng loạt bắt buộc hiển thị modal xác nhận yêu cầu người dùng gõ từ "XAC NHAN" để tránh bấm nhầm.
+

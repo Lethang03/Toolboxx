@@ -42,3 +42,4 @@
        status: 'pending' | 'syncing' | 'failed';
      }
      ```
+

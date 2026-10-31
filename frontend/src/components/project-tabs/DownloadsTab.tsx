@@ -1,0 +1,194 @@
+import React, { useState } from 'react';
+import { Project } from '../../types';
+import { reportService } from '../../services';
+import { useToast } from '../../context/ToastContext';
+import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive } from 'lucide-react';
+import { Button, Card, Badge } from '../ui';
+
+interface DownloadsTabProps {
+  project: Project;
+}
+
+export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
+  const { success, info } = useToast();
+  const [format, setFormat] = useState<'xlsx' | 'csv' | 'geojson'>('xlsx');
+  const [includeLabels, setIncludeLabels] = useState(true);
+  const [includeMedia, setIncludeMedia] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(0);
+
+  const [history, setHistory] = useState([
+    {
+      id: 'exp-1',
+      format: 'xlsx',
+      records: 48,
+      fileName: `${project.slug}_export_20261031.xlsx`,
+      createdAt: '2026-10-31T14:30:00Z',
+      fileSize: '1.2 MB'
+    },
+    {
+      id: 'exp-2',
+      format: 'csv',
+      records: 48,
+      fileName: `${project.slug}_export_20261030.csv`,
+      createdAt: '2026-10-30T10:15:00Z',
+      fileSize: '340 KB'
+    }
+  ]);
+
+  const handleStartExport = async () => {
+    setIsExporting(true);
+    setExportProgress(15);
+    setTimeout(() => setExportProgress(45), 200);
+    setTimeout(() => setExportProgress(85), 450);
+
+    const res = await reportService.exportData(project.id, format);
+    setExportProgress(100);
+    setIsExporting(false);
+
+    const newEntry = {
+      id: 'exp-' + Date.now(),
+      format,
+      records: project.submissionCount,
+      fileName: res.fileName,
+      createdAt: new Date().toISOString(),
+      fileSize: format === 'xlsx' ? '1.4 MB' : '410 KB'
+    };
+    setHistory([newEntry, ...history]);
+    success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng: ${res.fileName}`);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Export Configuration Card */}
+      <Card className="space-y-5">
+        <div className="border-b border-slate-100 pb-3">
+          <h3 className="text-sm font-bold text-slate-900">Cấu hình Xuất Dữ liệu Khảo sát</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Lựa chọn định dạng xuất và cấu trúc câu hỏi theo chuẩn KoboToolbox
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {[
+            { id: 'xlsx', label: 'Bảng tính Excel (.xlsx)', icon: FileSpreadsheet, desc: 'Định dạng chuẩn có hỗ trợ phân trang và định dạng màu' },
+            { id: 'csv', label: 'Dữ liệu thô CSV (.csv)', icon: FileCode, desc: 'Dễ dàng nạp vào SPSS, R, Python pandas hoặc Stata' },
+            { id: 'geojson', label: 'Bản đồ GIS (.geojson)', icon: Archive, desc: 'Chứa tọa độ không gian PostGIS cho QGIS hoặc ArcGIS' },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.id}
+                onClick={() => setFormat(item.id as any)}
+                className={`p-4 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
+                  format === item.id
+                    ? 'border-primary-500 bg-primary-50/40 text-primary-900 ring-2 ring-primary-500/20'
+                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-lg ${format === item.id ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div className="font-bold text-xs">{item.label}</div>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-2">{item.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Options Checkboxes */}
+        <div className="space-y-2 pt-2 border-t border-slate-100 text-xs text-slate-700">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeLabels}
+              onChange={(e) => setIncludeLabels(e.target.checked)}
+              className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            />
+            <span>Xuất kèm nhãn câu hỏi (Labels) thay vì chỉ xuất mã định danh XML (Names)</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeMedia}
+              onChange={(e) => setIncludeMedia(e.target.checked)}
+              className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            />
+            <span>Đóng gói toàn bộ hình ảnh và file ghi âm thành tệp ZIP đính kèm</span>
+          </label>
+        </div>
+
+        {/* Export Progress Bar */}
+        {isExporting && (
+          <div className="space-y-2 pt-2">
+            <div className="flex justify-between text-xs text-slate-600">
+              <span className="flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-600" />
+                Celery Worker đang trích xuất dữ liệu...
+              </span>
+              <span className="font-mono font-bold text-primary-700">{exportProgress}%</span>
+            </div>
+            <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-primary-600 h-full rounded-full transition-all duration-300"
+                style={{ width: `${exportProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex justify-end pt-2">
+          <Button
+            variant="primary"
+            onClick={handleStartExport}
+            isLoading={isExporting}
+            leftIcon={<Download className="w-4 h-4" />}
+          >
+            Xuất dữ liệu ngay
+          </Button>
+        </div>
+      </Card>
+
+      {/* Export History */}
+      <Card className="space-y-3">
+        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">
+          Lịch sử Xuất Tệp (Export History)
+        </h4>
+
+        <div className="divide-y divide-slate-100 text-xs">
+          {history.map((h) => (
+            <div key={h.id} className="py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="font-semibold text-slate-900">{h.fileName}</div>
+                  <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                    <span>{h.records} bản ghi</span>
+                    <span>•</span>
+                    <span>{h.fileSize}</span>
+                    <span>•</span>
+                    <span>{new Date(h.createdAt).toLocaleString('vi-VN')}</span>
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => success('Bắt đầu tải về', h.fileName)}
+                leftIcon={<Download className="w-3.5 h-3.5" />}
+                className="text-xs"
+              >
+                Tải về
+              </Button>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+};

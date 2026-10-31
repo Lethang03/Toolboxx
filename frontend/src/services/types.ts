@@ -1,0 +1,102 @@
+import { 
+  User, Organization, Project, FormSchema, Question, Submission, 
+  ValidationStatus, WebhookConfig, WebhookDelivery, AiProcessingJob, 
+  AuditLog, SystemMetrics, ApiToken, ProjectCollaborator
+} from '../types';
+
+// ==============================================================================
+// SERVICE INTERFACE DEFINITIONS — READY FOR CODEX BACKEND REPLACEMENT
+// ==============================================================================
+
+export interface IAuthService {
+  getCurrentUser(): Promise<User | null>;
+  login(email: string, pass: string): Promise<{ user: User; token: string }>;
+  register(email: string, pass: string, fullName: string): Promise<User>;
+  logout(): Promise<void>;
+  verifyMfa(code: string): Promise<boolean>;
+  getApiTokens(): Promise<ApiToken[]>;
+  createApiToken(name: string): Promise<ApiToken>;
+  revokeApiToken(id: string): Promise<void>;
+}
+
+export interface IOrgService {
+  getOrganizations(): Promise<Organization[]>;
+  createOrganization(name: string, description: string): Promise<Organization>;
+  getOrganizationById(id: string): Promise<Organization | null>;
+}
+
+export interface IProjectService {
+  getProjects(orgId?: string, search?: string, status?: string): Promise<Project[]>;
+  getProjectById(id: string): Promise<Project | null>;
+  createProject(title: string, description: string, sector: any, orgId: string): Promise<Project>;
+  updateProject(id: string, updates: Partial<Project>): Promise<Project>;
+  cloneProject(id: string, newTitle: string): Promise<Project>;
+  archiveProject(id: string): Promise<Project>;
+  deleteProject(id: string): Promise<void>;
+  getCollaborators(projectId: string): Promise<ProjectCollaborator[]>;
+  addCollaborator(projectId: string, email: string, role: any): Promise<ProjectCollaborator>;
+  removeCollaborator(projectId: string, collaboratorId: string): Promise<void>;
+}
+
+export interface IFormService {
+  getSchema(projectId: string): Promise<FormSchema>;
+  saveSchema(projectId: string, schema: FormSchema): Promise<FormSchema>;
+  addQuestion(projectId: string, question: Omit<Question, 'id' | 'order'>): Promise<Question>;
+  updateQuestion(projectId: string, questionId: string, updates: Partial<Question>): Promise<Question>;
+  deleteQuestion(projectId: string, questionId: string): Promise<void>;
+  reorderQuestions(projectId: string, questionIds: string[]): Promise<void>;
+  deployForm(projectId: string, versionTag: string): Promise<FormSchema>;
+  validateSchema(schema: FormSchema): Promise<{ valid: boolean; errors: string[] }>;
+  importXlsform(projectId: string, file: File): Promise<{ success: boolean; questionCount: number; message: string }>;
+}
+
+export interface ISubmissionService {
+  getSubmissions(projectId: string, filter?: { status?: string; search?: string }): Promise<Submission[]>;
+  getSubmissionById(id: string): Promise<Submission | null>;
+  createSubmission(projectId: string, formId: string, data: Record<string, any>, location?: any): Promise<Submission>;
+  updateSubmission(id: string, data: Record<string, any>): Promise<Submission>;
+  updateValidationStatus(id: string, status: ValidationStatus): Promise<Submission>;
+  bulkUpdateStatus(ids: string[], status: ValidationStatus): Promise<void>;
+  bulkDelete(ids: string[]): Promise<void>;
+}
+
+export interface IReportService {
+  getMetricsSummary(projectId: string): Promise<{
+    totalSubmissions: number;
+    approvedCount: number;
+    rejectedCount: number;
+    pendingCount: number;
+    avgCompletionTimeMinutes: number;
+    activeCollectors: number;
+  }>;
+  getChartData(projectId: string): Promise<{
+    statusDistribution: { name: string; value: number; color: string }[];
+    timelineSubmissions: { date: string; count: number }[];
+    waterSources: { name: string; count: number }[];
+    cropDistribution: { name: string; count: number }[];
+  }>;
+  exportData(projectId: string, format: 'xlsx' | 'csv' | 'geojson'): Promise<{ downloadUrl: string; fileName: string }>;
+}
+
+export interface IWebhookService {
+  getWebhooks(projectId: string): Promise<WebhookConfig[]>;
+  createWebhook(projectId: string, name: string, targetUrl: string, events: any[]): Promise<WebhookConfig>;
+  deleteWebhook(id: string): Promise<void>;
+  getDeliveries(): Promise<WebhookDelivery[]>;
+  testWebhook(webhookId: string): Promise<WebhookDelivery>;
+}
+
+export interface IAiService {
+  getJobs(): Promise<AiProcessingJob[]>;
+  transcribeAudio(submissionId: string, attachmentId: string): Promise<AiProcessingJob>;
+  reviewAiJob(jobId: string, accepted: boolean): Promise<void>;
+}
+
+export interface IAuditService {
+  getAuditLogs(): Promise<AuditLog[]>;
+  logAction(action: any, resourceType: string, resourceId: string, changes?: any): Promise<void>;
+}
+
+export interface IAdminService {
+  getSystemMetrics(): Promise<SystemMetrics>;
+}

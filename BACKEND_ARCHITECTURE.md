@@ -169,3 +169,4 @@ F:\Toolbox\
 2. **SSRF Guard:** Mọi URL Webhook do người dùng cấu hình đều phải qua bộ lọc kiểm tra DNS và IP, cấm kết nối tới `127.0.0.1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.169.254`.
 3. **Idempotency:** Giao thức nhận submission kiểm tra `submission_uuid` duy nhất để triệt tiêu việc trùng lặp dữ liệu do thiết bị gửi lại nhiều lần khi mạng chập chờn.
 4. **Data Isolation:** Kiểm soát truy cập chặt chẽ tại tầng Data Layer (ORM Scope), không bao giờ dựa vào việc ẩn nút bấm ở Frontend.
+

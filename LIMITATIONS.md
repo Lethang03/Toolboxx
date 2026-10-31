@@ -30,3 +30,4 @@
 ## 2. BẢNG THEO DÕI NỢ KỸ THUẬT (TECHNICAL DEBT TRACKING)
 1. Cần tiếp tục tối ưu hóa bộ nhớ đệm Redis cho các truy vấn thống kê Dashboard của các dự án có trên 500.000 submissions.
 2. Cần xây dựng thêm bộ công cụ nén ảnh tự động tại client trước khi gửi lên máy chủ để tiết kiệm dung lượng 4G/5G của điều tra viên.
+

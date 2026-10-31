@@ -30,3 +30,4 @@ Munashi Toolbox xử lý dữ liệu khảo sát nhạy cảm (thông tin nhân 
 1. **Zero Hardcoded Credentials:** Không lưu bất kỳ mật khẩu, khóa bí mật JWT, API key của OpenAI/Gemini trong mã nguồn Git. Mọi giá trị nhạy cảm được cấu hình qua tệp `.env` với file mẫu `.env.example`.
 2. **Ký số Webhook (HMAC-SHA256):** Mọi payload gửi qua Webhook đều kèm theo header `X-Munashi-Signature: sha256=<hmac>` tính toán từ payload và secret token để máy chủ nhận có thể xác thực nguồn gốc.
 3. **Cơ chế cấp quyền hàng (Row-Level Security):** Kiểm tra quyền xem/sửa phiếu khảo sát dựa trên người thu thập (Data Collector) hoặc người quản lý (Data Manager) ở tầng Data Query Scope.
+

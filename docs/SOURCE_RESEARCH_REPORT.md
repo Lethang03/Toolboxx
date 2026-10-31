@@ -44,3 +44,4 @@
 - Triển khai giao thức OpenRosa v1.0 trên nền tảng Django REST Framework.
 - Sử dụng PostgreSQL (với JSONB cho submission động và PostGIS cho dữ liệu địa lý), loại bỏ sự phụ thuộc phức tạp vào MongoDB của stack Kobo cũ.
 - Tự động hóa kiểm thử với Pytest và Playwright.
+

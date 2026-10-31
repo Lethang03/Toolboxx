@@ -87,3 +87,4 @@ Theo chỉ thị mục II, nhóm kiến trúc đã tiến hành phân tích chi 
 1. Ban hành toàn bộ bộ hồ sơ kiến trúc, schema database, ma trận API, ma trận tiến độ tại gốc `F:\Toolbox`.
 2. Khởi tạo cấu trúc dự án chuẩn (`backend/`, `frontend/`, `docs/`, `docker/`, `tests/`).
 3. Sẵn sàng kích hoạt **M01 — Infrastructure & Database** với Docker Compose và PostgreSQL/PostGIS/Redis.
+
