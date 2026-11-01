@@ -208,7 +208,15 @@ SPECTACULAR_SETTINGS = {
 # CORS settings
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://127.0.0.1:5173')
 CORS_ALLOW_ALL_ORIGINS = DEBUG
-CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
+default_origins = [
+    FRONTEND_URL,
+    'http://localhost',
+    'http://127.0.0.1',
+    'http://localhost:80',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(default_origins))
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
     'accept',
