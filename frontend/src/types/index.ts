@@ -292,8 +292,8 @@ export interface AuditLog {
 
 export interface SystemMetrics {
   serverStatus: 'healthy' | 'degraded' | 'down';
-  dbStatus: 'connected';
-  redisStatus: 'connected';
+  dbStatus: 'connected' | 'disconnected';
+  redisStatus: 'connected' | 'unavailable' | 'disconnected';
   celeryWorkers: number;
   totalProjects: number;
   totalSubmissions: number;

@@ -342,3 +342,4 @@ export class IndexedDbStore {
 }
 
 export const offlineDb = new IndexedDbStore();
+

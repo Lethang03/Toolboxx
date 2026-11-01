@@ -164,3 +164,4 @@ def generate_canonical_xform(form_id: str, title: str, version: str, schema: dic
 def calculate_xform_hash(xml_content: str) -> str:
     """Calculate MD5 hash of XForm as required by OpenRosa protocol."""
     return f"md5:{hashlib.md5(xml_content.encode('utf-8')).hexdigest()}"
+

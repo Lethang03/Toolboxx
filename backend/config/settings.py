@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     'apps.submissions',
     'apps.openrosa',
     'apps.data_attachments',
+    'apps.webhooks',
+    'apps.jobs',
 ]
 
 MIDDLEWARE = [
@@ -138,6 +140,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 SUBMISSION_MAX_FILE_SIZE = int(os.environ.get('SUBMISSION_MAX_FILE_SIZE', 10 * 1024 * 1024))
+WEBHOOK_ALLOW_LOCAL_TESTING = os.environ.get('WEBHOOK_ALLOW_LOCAL_TESTING', 'false').lower() in ('1', 'true', 'yes')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -220,3 +223,14 @@ CSRF_COOKIE_SECURE = AUTH_COOKIE_SECURE
 CSRF_COOKIE_SAMESITE = AUTH_COOKIE_SAMESITE
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@munashi.local')
 EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+
+# Celery & Asynchronous Task Processing
+CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://127.0.0.1:6379/0')
+CELERY_RESULT_BACKEND = os.environ.get('CELERY_RESULT_BACKEND', 'redis://127.0.0.1:6379/0')
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ALWAYS_EAGER = os.environ.get('CELERY_ALWAYS_EAGER', 'true').lower() in ('true', '1')
+CELERY_TASK_EAGER_PROPAGATES = True
+

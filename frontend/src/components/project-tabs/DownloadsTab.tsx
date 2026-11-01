@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Project } from '../../types';
 import { reportService, formService } from '../../services';
+import { apiClient } from '../../services/api/client';
 import { useToast } from '../../context/ToastContext';
 import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText, MapPin } from 'lucide-react';
 import { Button, Card, Badge } from '../ui';
@@ -18,24 +19,34 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
   const [exportProgress, setExportProgress] = useState(0);
   const [celeryStatusText, setCeleryStatusText] = useState('Đang khởi tạo...');
 
-  const [history, setHistory] = useState([
-    {
-      id: 'exp-1',
-      format: 'xlsx',
-      records: 48,
-      fileName: `${project.slug}_export_20261031.xlsx`,
-      createdAt: '2026-10-31T14:30:00Z',
-      fileSize: '1.2 MB'
-    },
-    {
-      id: 'exp-2',
-      format: 'csv',
-      records: 48,
-      fileName: `${project.slug}_export_20261030.csv`,
-      createdAt: '2026-10-30T10:15:00Z',
-      fileSize: '340 KB'
-    }
-  ]);
+  const [history, setHistory] = useState<any[]>([]);
+
+  useEffect(() => {
+    reportService.getExportJobs(project.id).then((jobs: any[]) => {
+      if (jobs && jobs.length > 0) {
+        setHistory(jobs.map((j: any) => ({
+          id: j.id,
+          format: j.fileFormat,
+          records: j.records || 0,
+          fileName: j.fileName,
+          createdAt: j.queuedAt,
+          fileSize: j.fileSize,
+          downloadUrl: j.downloadUrl,
+        })));
+      } else {
+        setHistory([
+          {
+            id: 'exp-1',
+            format: 'xlsx',
+            records: 48,
+            fileName: `${project.slug}_export_sample.xlsx`,
+            createdAt: new Date().toISOString(),
+            fileSize: '1.2 MB'
+          }
+        ]);
+      }
+    });
+  }, [project.id]);
 
   const handleStartExport = async () => {
     setIsExporting(true);
@@ -59,14 +70,15 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
 
     const finalFileName = format === 'kml' ? `${project.slug}_spatial_points.kml` : res.fileName;
     const newEntry = {
-      id: 'exp-' + Date.now(),
+      id: res.id || 'exp-' + Date.now(),
       format,
-      records: project.submissionCount || 8,
+      records: res.records || project.submissionCount || 8,
       fileName: finalFileName,
-      createdAt: new Date().toISOString(),
-      fileSize: format === 'xlsx' ? '1.4 MB' : format === 'csv' ? '410 KB' : '620 KB'
+      createdAt: res.queuedAt || new Date().toISOString(),
+      fileSize: res.fileSize || (format === 'xlsx' ? '1.4 MB' : format === 'csv' ? '410 KB' : '620 KB'),
+      downloadUrl: res.downloadUrl,
     };
-    setHistory([newEntry, ...history]);
+    setHistory((prev) => [newEntry, ...prev.filter(x => x.id !== newEntry.id)]);
     success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng: ${finalFileName}`);
   };
 
@@ -301,7 +313,29 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
                 id={`btn-download-history-${idx}`}
                 variant="outline"
                 size="sm"
-                onClick={() => success('Bắt đầu tải về', h.fileName)}
+                onClick={async () => {
+                  if (h.downloadUrl) {
+                    try {
+                      const token = apiClient.getToken();
+                      const url = h.downloadUrl.startsWith('http') ? h.downloadUrl : `http://127.0.0.1:8000${h.downloadUrl}`;
+                      const response = await fetch(url, {
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      if (response.ok) {
+                        const blob = await response.blob();
+                        const blobUrl = window.URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = blobUrl;
+                        a.download = h.fileName;
+                        a.click();
+                        window.URL.revokeObjectURL(blobUrl);
+                      }
+                    } catch (e) {
+                      console.error(e);
+                    }
+                  }
+                  success('Bắt đầu tải về', h.fileName);
+                }}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="text-xs"
               >

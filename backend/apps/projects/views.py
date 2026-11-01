@@ -493,8 +493,20 @@ class FormDeployView(DocumentedAPIView):
             resource_type='FormAsset',
             resource_id=form_asset.id,
             resource_name=f"Deployed {project.title} version {version_tag}",
+            project=project,
+            organization=project.organization,
             request=request
         )
+
+        # Dispatch Webhook Event
+        try:
+            from apps.webhooks.dispatcher import dispatch_event
+            dispatch_event(
+                project, 'form.deployed',
+                {'formId': form_asset.id, 'version': version_tag, 'title': form_asset.title}
+            )
+        except Exception:
+            pass
 
         return Response({
             'id': form_asset.id,

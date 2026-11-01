@@ -92,7 +92,16 @@ export interface IReportService {
     waterSources: { name: string; count: number }[];
     cropDistribution: { name: string; count: number }[];
   }>;
-  exportData(projectId: string, format: 'xlsx' | 'csv' | 'geojson'): Promise<{ downloadUrl: string; fileName: string }>;
+  exportData(projectId: string, format: 'xlsx' | 'csv' | 'geojson' | 'kml'): Promise<{
+    id?: string;
+    downloadUrl: string;
+    fileName: string;
+    records?: number;
+    queuedAt?: string;
+    fileSize?: string;
+    [key: string]: any;
+  }>;
+  getExportJobs(projectId: string): Promise<any[]>;
 }
 
 export interface IWebhookService {

@@ -166,7 +166,16 @@ class SubmissionListCreateView(views.APIView):
             location_snapshot=location, changed_by=request.user, changes={'created': True}
         )
         AuditEvent.log(user=request.user, action='CREATE_SUBMISSION', resource_type='Submission',
-                       resource_id=submission.id, request=request)
+                       resource_id=submission.id, request=request, project=project, organization=project.organization)
+        # Webhook event dispatch post-commit
+        try:
+            from apps.webhooks.dispatcher import dispatch_event
+            sub_uuid_str = str(submission.submission_uuid)
+            transaction.on_commit(lambda: dispatch_event(
+                project, 'submission.created', answers, sub_uuid_str
+            ))
+        except Exception:
+            pass
         return Response(SubmissionSerializer(submission, context={'request': request}).data,
                         status=status.HTTP_201_CREATED)
 
@@ -258,6 +267,25 @@ class SubmissionValidationView(views.APIView):
             return Response({'error': 'Invalid validation status.'}, status=status.HTTP_400_BAD_REQUEST)
         submission.validation_status = value
         submission.save(update_fields=['validation_status', 'updated_at'])
+
+        # Audit event
+        AuditEvent.log(
+            user=request.user, action='VALIDATE_SUBMISSION', resource_type='Submission',
+            resource_id=submission.id, changes={'status': value}, request=request,
+            project=submission.project, organization=submission.organization
+        )
+
+        # Webhook event
+        try:
+            from apps.webhooks.dispatcher import dispatch_event
+            dispatch_event(
+                submission.project, 'submission.validated',
+                {'submissionId': submission.id, 'status': value, 'answers': submission.answers},
+                str(submission.submission_uuid)
+            )
+        except Exception:
+            pass
+
         return Response(SubmissionSerializer(submission, context={'request': request}).data)
 
 

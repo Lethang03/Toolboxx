@@ -87,8 +87,8 @@ class ProjectAttachmentListCreateView(views.APIView):
             source_proj = get_object_or_404(Project, pk=source_proj_id, is_trashed=False)
             require_project_access(request.user, source_proj, 'read')
 
-            key_field = data.get('keyField', 'id')
-            selected_fields = data.get('selectedFields', [])
+            key_field = data.get('keyField') or data.get('matchKey', 'id')
+            selected_fields = data.get('selectedFields') or data.get('sourceFields', [])
             auto_sync = bool(data.get('autoSync', True))
 
             csv_bytes, count, checksum = generate_cross_project_csv(source_proj, selected_fields, key_field)
@@ -251,29 +251,24 @@ class AttachmentLookupView(views.APIView):
             return Response({'found': False, 'message': 'Dataset file not found.'})
 
         try:
-            with att.file.open('rb') as f:
-                raw_bytes = f.read()
-                try:
-                    text = raw_bytes.decode('utf-8-sig')
-                except UnicodeDecodeError:
-                    text = raw_bytes.decode('latin-1')
-
-                reader = csv.DictReader(io.StringIO(text))
-                key_col = request.query_params.get('key_column') or att.key_field
-                found_row = None
-                for row in reader:
-                    # Case-insensitive key comparison
-                    val = row.get(key_col, '')
-                    if str(val).strip().lower() == query_key.lower():
-                        found_row = row
-                        break
+            content = att.file.read()
+            text = content.decode('utf-8-sig') if isinstance(content, bytes) else str(content)
+            reader = csv.DictReader(io.StringIO(text))
+            key_col = request.query_params.get('key_column') or att.key_field
+            found_row = None
+            for row in reader:
+                val = row.get(key_col, '')
+                if str(val).strip().lower() == query_key.lower():
+                    found_row = row
+                    break
 
             if found_row:
-                xpath = f"pulldata('{att.name}', '{att.selected_fields[0] if att.selected_fields else 'name'}', '{att.key_field}', '{query_key}')"
+                xpath = f"pulldata('{att.name}', '{att.selected_fields[0] if att.selected_fields else 'name'}', '{key_col}', '{query_key}')"
                 return Response({'found': True, 'row': found_row, 'rowData': found_row, 'xpathExpression': xpath})
             else:
                 return Response({'found': False, 'xpathExpression': f"pulldata('{att.name}', ...)"})
         except Exception as e:
+            return Response({'found': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             return Response({'found': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
