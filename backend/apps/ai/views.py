@@ -22,6 +22,7 @@ from .providers.factory import get_ai_provider
 
 class AIProjectJobListAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = AIJobSerializer
 
     def get(self, request, project_id):
         project = get_object_or_404(Project, id=project_id)
@@ -34,6 +35,7 @@ class AIProjectJobListAPIView(APIView):
 
 class AITranscribeAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = AITranscriptionRequestSerializer
 
     def post(self, request, project_id):
         project = get_object_or_404(Project, id=project_id)
@@ -85,6 +87,7 @@ class AITranscribeAPIView(APIView):
 
 
 class AITranslateAPIView(APIView):
+    serializer_class = AITranslationRequestSerializer
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
@@ -134,6 +137,7 @@ class AITranslateAPIView(APIView):
 
 
 class AIAnalyzeAPIView(APIView):
+    serializer_class = AIQualitativeRequestSerializer
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id):
@@ -175,6 +179,7 @@ class AIAnalyzeAPIView(APIView):
 
 
 class AIJobReviewAPIView(APIView):
+    serializer_class = AIJobReviewSerializer
     permission_classes = [IsAuthenticated]
 
     def post(self, request, project_id, job_id):

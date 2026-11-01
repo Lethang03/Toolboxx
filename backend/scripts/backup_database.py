@@ -3,7 +3,7 @@
 Munashi Toolbox - Production Database and Media Backup Engine
 Supports PostgreSQL (pg_dump/psycopg) & SQLite (safe online backup API),
 computes SHA256 checksums, archives media directory, enforces retention policies,
-supports optional AES-256 (Fernet) backup encryption, and generates verified manifests.
+supports streaming AES-256-GCM backup encryption, and generates verified manifests.
 """
 
 import os
@@ -13,8 +13,8 @@ import shutil
 import hashlib
 import sqlite3
 import argparse
-import base64
 import datetime
+import tarfile
 from pathlib import Path
 
 # Setup Django Environment
@@ -28,28 +28,8 @@ django.setup()
 from django.conf import settings
 from django.db import connection
 
-try:
-    from cryptography.fernet import Fernet
-except ImportError:
-    Fernet = None
-
-
-def get_encryption_key() -> bytes:
-    """Returns a valid 32-byte urlsafe Fernet key."""
-    env_key = os.environ.get("BACKUP_ENCRYPTION_KEY")
-    if env_key:
-        return env_key.encode("utf-8")
-    
-    # Persist or derive deterministic key from SECRET_KEY
-    key_file = BACKEND_DIR / "backups" / ".backup_key"
-    if key_file.exists():
-        return key_file.read_bytes().strip()
-    
-    secret = getattr(settings, "SECRET_KEY", "munashi-fallback-secret-key-2026")
-    derived = base64.urlsafe_b64encode(hashlib.sha256(secret.encode("utf-8")).digest())
-    key_file.parent.mkdir(parents=True, exist_ok=True)
-    key_file.write_bytes(derived)
-    return derived
+from scripts.backup_crypto import encrypt_file
+from scripts.backup_offsite import upload_recovery_set
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -59,19 +39,6 @@ def compute_sha256(file_path: Path) -> str:
         for byte_block in iter(lambda: f.read(65536), b""):
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
-
-
-def encrypt_file(file_path: Path, output_path: Path) -> str:
-    """Encrypts a file with AES-256 Fernet and returns output SHA-256."""
-    if Fernet is None:
-        raise RuntimeError("cryptography package is required for backup encryption.")
-    key = get_encryption_key()
-    cipher = Fernet(key)
-    
-    data = file_path.read_bytes()
-    encrypted_data = cipher.encrypt(data)
-    output_path.write_bytes(encrypted_data)
-    return compute_sha256(output_path)
 
 
 def get_sqlite_table_counts(db_path: Path) -> dict:
@@ -128,6 +95,12 @@ def prune_old_backups(backups_dir: Path, retention_days: int = 7) -> list:
 
 def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: int = 7) -> dict:
     """Performs the full database and media backup, returning manifest."""
+    min_retention = int(os.environ.get("BACKUP_MIN_RETENTION_DAYS", "7"))
+    max_retention = int(os.environ.get("BACKUP_MAX_RETENTION_DAYS", "3650"))
+    if not min_retention <= retention_days <= max_retention:
+        raise ValueError(f"retention_days must be between {min_retention} and {max_retention}")
+    if not settings.DEBUG and not encrypt:
+        raise RuntimeError("Unencrypted backups are prohibited when DEBUG=False.")
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     timestamp = now_utc.strftime("%Y%m%d_%H%M%S")
     backup_id = f"backup_{timestamp}"
@@ -142,7 +115,7 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
     print(f"[*] Starting Munashi Toolbox Backup: {backup_id}")
     print(f"[*] Target Directory: {output_dir}")
     print(f"[*] Database Engine: {engine}")
-    print(f"[*] Encryption: {'AES-256 (Fernet)' if encrypt else 'Plain'}")
+    print(f"[*] Encryption: {'AES-256-GCM (streaming)' if encrypt else 'Plain'}")
 
     manifest = {
         "backup_id": backup_id,
@@ -154,7 +127,7 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
         "total_rows": 0,
         "media_file_count": 0,
         "encrypted": encrypt,
-        "encryption_algorithm": "AES-256-Fernet" if encrypt else "NONE",
+        "encryption_algorithm": "AES-256-GCM" if encrypt else "NONE",
         "status": "in_progress",
         "retention_days": retention_days
     }
@@ -181,9 +154,10 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
 
         if encrypt:
             enc_dest_db = output_dir / "database.enc"
-            print(f"[*] Encrypting database file to {enc_dest_db} (AES-256)...")
-            enc_sha = encrypt_file(raw_dest_db, enc_dest_db)
+            print(f"[*] Encrypting database file to {enc_dest_db} (AES-256-GCM)...")
+            enc_sha, encryption_key_id = encrypt_file(raw_dest_db, enc_dest_db)
             raw_dest_db.unlink()  # Remove unencrypted dump
+            manifest["encryption_key_id"] = encryption_key_id
             manifest["files"]["database"] = {
                 "filename": "database.enc",
                 "size_bytes": enc_dest_db.stat().st_size,
@@ -229,8 +203,9 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
                     sha256 = compute_sha256(dest_sql)
                     if encrypt:
                         enc_dest_db = output_dir / "database.enc"
-                        enc_sha = encrypt_file(dest_sql, enc_dest_db)
+                        enc_sha, encryption_key_id = encrypt_file(dest_sql, enc_dest_db)
                         dest_sql.unlink()
+                        manifest["encryption_key_id"] = encryption_key_id
                         manifest["files"]["database"] = {
                             "filename": "database.enc",
                             "size_bytes": enc_dest_db.stat().st_size,
@@ -269,6 +244,25 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
         dest_media.mkdir(parents=True, exist_ok=True)
 
     manifest["media_file_count"] = media_count
+    media_checksums = {}
+    for media_file in sorted(p for p in dest_media.rglob("*") if p.is_file()):
+        media_checksums[media_file.relative_to(dest_media).as_posix()] = compute_sha256(media_file)
+    manifest["media_checksums"] = media_checksums
+    if encrypt:
+        raw_media_archive = output_dir / "media.tar"
+        with tarfile.open(raw_media_archive, "w") as archive:
+            archive.add(dest_media, arcname="media")
+        encrypted_media = output_dir / "media.enc"
+        media_sha, media_key_id = encrypt_file(raw_media_archive, encrypted_media)
+        if media_key_id != manifest.get("encryption_key_id"):
+            raise RuntimeError("Database and media recovery set used different encryption keys.")
+        raw_media_archive.unlink()
+        shutil.rmtree(dest_media)
+        manifest["files"]["media"] = {
+            "filename": encrypted_media.name,
+            "size_bytes": encrypted_media.stat().st_size,
+            "sha256": media_sha,
+        }
     if manifest["status"] == "in_progress":
         manifest["status"] = "COMPLETED"
 
@@ -278,6 +272,17 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
         json.dump(manifest, f, indent=2)
 
     # Compute manifest checksum
+    manifest_sha = compute_sha256(manifest_path)
+    (output_dir / "manifest.sha256").write_text(f"{manifest_sha}  backup_manifest.json\n", encoding="utf-8")
+
+    # Replicate only after the complete local recovery set and checksums exist.
+    try:
+        manifest["offsite"] = upload_recovery_set(output_dir)
+    except Exception as exc:
+        manifest["offsite"] = {"status": "FAILED", "error": str(exc)}
+        manifest["status"] = "COMPLETED_WITH_OFFSITE_FAILURE"
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
     manifest_sha = compute_sha256(manifest_path)
     (output_dir / "manifest.sha256").write_text(f"{manifest_sha}  backup_manifest.json\n", encoding="utf-8")
 
@@ -294,7 +299,7 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Munashi Toolbox Production Backup Utility")
     parser.add_argument("--output-dir", type=str, help="Specific output directory for backup")
-    parser.add_argument("--encrypt", action="store_true", help="Encrypt database backup using AES-256 (Fernet)")
+    parser.add_argument("--encrypt", action="store_true", help="Encrypt database and media using streaming AES-256-GCM")
     parser.add_argument("--retention-days", type=int, default=7, help="Days to retain backup archives (default: 7)")
     args = parser.parse_args()
 

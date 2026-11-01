@@ -13,6 +13,7 @@ from .serializers import (
     PlanSerializer,
     InvoiceSerializer,
     BillingAlertConfigSerializer,
+    OrganizationBillingOverviewSerializer,
     UpgradePlanRequestSerializer,
 )
 from .quotas import ensure_default_plans, get_organization_usage, get_organization_plan
@@ -20,6 +21,7 @@ from .quotas import ensure_default_plans, get_organization_usage, get_organizati
 
 class PlanListAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = PlanSerializer
 
     def get(self, request):
         ensure_default_plans()
@@ -29,6 +31,7 @@ class PlanListAPIView(APIView):
 
 class OrganizationBillingOverviewAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = OrganizationBillingOverviewSerializer
 
     def get(self, request, org_id):
         org = get_object_or_404(Organization, id=org_id)
@@ -62,6 +65,7 @@ class OrganizationBillingOverviewAPIView(APIView):
 
 
 class OrganizationPlanUpgradeAPIView(APIView):
+    serializer_class = UpgradePlanRequestSerializer
     permission_classes = [IsAuthenticated]
 
     def post(self, request, org_id):
@@ -127,6 +131,7 @@ class OrganizationPlanUpgradeAPIView(APIView):
 
 
 class OrganizationInvoiceListAPIView(APIView):
+    serializer_class = InvoiceSerializer
     permission_classes = [IsAuthenticated]
 
     def get(self, request, org_id):
@@ -171,6 +176,7 @@ class OrganizationInvoiceListAPIView(APIView):
 
 
 class OrganizationAlertConfigAPIView(APIView):
+    serializer_class = BillingAlertConfigSerializer
     permission_classes = [IsAuthenticated]
 
     def post(self, request, org_id):

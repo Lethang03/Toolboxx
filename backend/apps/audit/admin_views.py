@@ -27,7 +27,7 @@ class EmptySerializer(serializers.Serializer):
 
 class BackupRequestSerializer(serializers.Serializer):
     encrypt = serializers.BooleanField(default=True, required=False)
-    retention_days = serializers.IntegerField(default=7, required=False)
+    retention_days = serializers.IntegerField(default=7, min_value=7, max_value=3650, required=False)
 
 
 class RestoreVerifyRequestSerializer(serializers.Serializer):
@@ -36,7 +36,7 @@ class RestoreVerifyRequestSerializer(serializers.Serializer):
 
 class IsSystemAdminPermission(permissions.BasePermission):
     """
-    Enforces RBAC: Superuser, Staff, Admin role, Org Owner or Org Admin.
+    Enforces administrative access for organization-scoped operational metrics.
     """
     def has_permission(self, request, view):
         user = request.user
@@ -49,6 +49,13 @@ class IsSystemAdminPermission(permissions.BasePermission):
             or Organization.objects.filter(owner=user).exists()
             or OrganizationMember.objects.filter(user=user, role__in=('admin', 'owner')).exists()
         )
+
+
+class IsBackupSystemAdminPermission(permissions.BasePermission):
+    """Only a platform superuser may access system-wide recovery artifacts."""
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_superuser and user.is_staff)
 
 
 class SystemMetricsView(views.APIView):
@@ -165,7 +172,7 @@ class AdminBackupListView(views.APIView):
     Lists all database and media backups with manifest verification.
     POST triggers an on-demand verified backup.
     """
-    permission_classes = [IsSystemAdminPermission]
+    permission_classes = [IsBackupSystemAdminPermission]
 
     @extend_schema(responses={200: list})
     def get(self, request):
@@ -194,11 +201,17 @@ class AdminBackupListView(views.APIView):
     @extend_schema(request=BackupRequestSerializer, responses={201: dict})
     def post(self, request):
         from scripts.backup_database import run_backup
-        encrypt = request.data.get('encrypt', True)
-        retention = int(request.data.get('retention_days', 7))
+        serializer = BackupRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        encrypt = serializer.validated_data['encrypt']
+        retention = serializer.validated_data['retention_days']
+        if not settings.DEBUG and not encrypt:
+            return Response({'success': False, 'error': 'Encryption is mandatory in production.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
             manifest = run_backup(encrypt=encrypt, retention_days=retention)
+            from apps.audit.models import AuditEvent
+            AuditEvent.log(action='BACKUP_CREATE', resource_type='system_backup', resource_id=manifest.get('backup_id', ''), changes={'encrypted': encrypt, 'retention_days': retention}, request=request)
             return Response({'success': True, 'backup': manifest}, status=status.HTTP_201_CREATED)
         except Exception as e:
             return Response({'success': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -208,7 +221,7 @@ class AdminBackupStatusView(views.APIView):
     """
     Returns summary backup status, schedule status, latest restore test and health alerts.
     """
-    permission_classes = [IsSystemAdminPermission]
+    permission_classes = [IsBackupSystemAdminPermission]
     serializer_class = EmptySerializer
 
     @extend_schema(responses={200: dict})
@@ -304,7 +317,7 @@ class AdminBackupVerifyView(views.APIView):
     Triggers non-destructive restore verification into an isolated sandbox database.
     Does NOT overwrite production database.
     """
-    permission_classes = [IsSystemAdminPermission]
+    permission_classes = [IsBackupSystemAdminPermission]
 
     @extend_schema(request=RestoreVerifyRequestSerializer, responses={200: dict})
     def post(self, request):
@@ -314,6 +327,8 @@ class AdminBackupVerifyView(views.APIView):
         backup_id = request.data.get('backup_id')
 
         if backup_id:
+            if Path(backup_id).name != backup_id or not backup_id.startswith('backup_'):
+                return Response({'success': False, 'error': 'Invalid backup identifier.'}, status=status.HTTP_400_BAD_REQUEST)
             target_backup_dir = backups_dir / backup_id
         else:
             folders = sorted(backups_dir.glob('backup_*'))
@@ -327,6 +342,8 @@ class AdminBackupVerifyView(views.APIView):
         try:
             # Runs non-destructively against sandbox target
             verify_res = run_restore(target_backup_dir)
+            from apps.audit.models import AuditEvent
+            AuditEvent.log(action='BACKUP_VERIFY', resource_type='system_backup', resource_id=target_backup_dir.name, changes={'status': verify_res.get('status')}, request=request, status='SUCCESS' if verify_res.get('status') == 'PASSED' else 'FAILED')
             return Response({'success': True, 'restore_test': verify_res})
         except Exception as e:
             return Response({'success': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

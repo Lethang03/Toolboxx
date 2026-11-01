@@ -27,7 +27,7 @@ Write-Host "==========================================================" -Foregro
 Write-Host "Repo Directory : $RepoDir"
 Write-Host "Python Executable : $PythonExe"
 Write-Host "Retention Policy  : $RetentionDays days"
-Write-Host "Encryption        : $(if ($NoEncrypt) { 'Disabled' } else { 'AES-256 (Fernet)' })"
+Write-Host "Encryption        : $(if ($NoEncrypt) { 'Disabled' } else { 'AES-256-GCM' })"
 Write-Host ""
 
 $ArgsList = @("backend\scripts\scheduler_backup.py")
@@ -53,3 +53,4 @@ try {
 } finally {
     Pop-Location
 }
+

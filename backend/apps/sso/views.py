@@ -24,6 +24,7 @@ from .oidc import (
 
 class OrganizationIdpConfigAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = IdentityProviderConfigSerializer
 
     def get(self, request, org_id):
         org = get_object_or_404(Organization, id=org_id)
@@ -67,6 +68,7 @@ class OrganizationIdpConfigAPIView(APIView):
 
 
 class SsoInitiateAPIView(APIView):
+    serializer_class = SsoInitiateRequestSerializer
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -119,6 +121,7 @@ class SsoInitiateAPIView(APIView):
 
 
 class SsoCallbackAPIView(APIView):
+    serializer_class = SsoCallbackRequestSerializer
     permission_classes = [AllowAny]
 
     def post(self, request):

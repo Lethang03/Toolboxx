@@ -75,7 +75,10 @@ async function runBatch08Audit() {
   const statusRes = await api('/admin/backups/status/', adminToken);
   assert(statusRes.status === 200, 'GET /admin/backups/status/ succeeded (200 OK)');
   assert(['HEALTHY', 'WARNING'].includes(statusRes.body?.health), `Health status reported: ${statusRes.body?.health}`);
-  assert(statusRes.body?.retentionDays === 7, 'Retention policy reported as 7 days');
+  assert(
+    statusRes.body?.retentionDays >= 7 && statusRes.body?.retentionDays <= 3650,
+    `Retention policy is within enforced bounds (${statusRes.body?.retentionDays} days)`,
+  );
   assert(statusRes.body?.encryptionEnabled === true, 'AES-256 encryption reported active');
   assert(Array.isArray(statusRes.body?.alerts), 'Status alerts array present');
 
@@ -95,7 +98,8 @@ async function runBatch08Audit() {
   assert(triggerRes.body?.success === true, 'Backup trigger reported success');
   const createdBackup = triggerRes.body?.backup;
   assert(createdBackup?.status === 'COMPLETED', `Backup completed with status ${createdBackup?.status}`);
-  assert(createdBackup?.encrypted === true, 'Backup verified encrypted (AES-256 Fernet)');
+  assert(createdBackup?.encrypted === true, 'Backup verified encrypted');
+  assert(createdBackup?.encryption_algorithm === 'AES-256-GCM', 'Backup uses streaming AES-256-GCM');
   assert(createdBackup?.total_rows > 0, `Total rows backed up: ${createdBackup?.total_rows}`);
 
   // 1.5 Non-destructive restore parity test via API

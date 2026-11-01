@@ -2,7 +2,7 @@
 """
 Munashi Toolbox - Production Database and Media Restore Engine
 Restores database and media from a verified backup archive, validates SHA256 checksum,
-supports AES-256 decryption, verifies SQLite/PostgreSQL integrity, computes row count parity,
+supports streaming AES-256-GCM decryption, verifies SQLite/PostgreSQL integrity, computes row count parity,
 measures Recovery Time Objective (RTO), and ensures non-destructive sandbox verification by default.
 """
 
@@ -14,36 +14,14 @@ import shutil
 import hashlib
 import sqlite3
 import argparse
-import base64
 import datetime
+import tarfile
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
-try:
-    from cryptography.fernet import Fernet
-except ImportError:
-    Fernet = None
-
-
-def get_encryption_key() -> bytes:
-    """Returns a valid 32-byte urlsafe Fernet key."""
-    env_key = os.environ.get("BACKUP_ENCRYPTION_KEY")
-    if env_key:
-        return env_key.encode("utf-8")
-    key_file = BACKEND_DIR / "backups" / ".backup_key"
-    if key_file.exists():
-        return key_file.read_bytes().strip()
-    
-    # Try Django settings secret key
-    try:
-        os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-        from django.conf import settings
-        secret = getattr(settings, "SECRET_KEY", "munashi-fallback-secret-key-2026")
-    except Exception:
-        secret = "munashi-fallback-secret-key-2026"
-    derived = base64.urlsafe_b64encode(hashlib.sha256(secret.encode("utf-8")).digest())
-    return derived
+sys.path.insert(0, str(BACKEND_DIR))
+from scripts.backup_crypto import decrypt_file
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -53,17 +31,6 @@ def compute_sha256(file_path: Path) -> str:
         for byte_block in iter(lambda: f.read(65536), b""):
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
-
-
-def decrypt_file(file_path: Path, output_path: Path):
-    """Decrypts a Fernet AES-256 encrypted file."""
-    if Fernet is None:
-        raise RuntimeError("cryptography package is required for backup decryption.")
-    key = get_encryption_key()
-    cipher = Fernet(key)
-    encrypted_data = file_path.read_bytes()
-    decrypted_data = cipher.decrypt(encrypted_data)
-    output_path.write_bytes(decrypted_data)
 
 
 def get_sqlite_table_counts(db_path: Path) -> dict:
@@ -163,8 +130,11 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
 
         # Decrypt if encrypted
         if manifest.get("encrypted", False) or db_source_path.suffix == ".enc":
-            print(f"[*] Decrypting AES-256 backup archive {db_source_path.name} to {target_db}...")
-            decrypt_file(db_source_path, target_db)
+            print(f"[*] Decrypting AES-256-GCM backup archive {db_source_path.name} to {target_db}...")
+            raw_sha = decrypt_file(db_source_path, target_db, manifest.get("encryption_key_id"))
+            expected_raw_sha = db_info.get("raw_sha256")
+            if expected_raw_sha and raw_sha != expected_raw_sha:
+                raise ValueError("Decrypted database checksum does not match the recovery manifest.")
         else:
             print(f"[*] Copying database archive to target {target_db}...")
             shutil.copy2(db_source_path, target_db)
@@ -197,6 +167,21 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
 
         # Restore Media
         backup_media = backup_dir / "media"
+        media_info = manifest.get("files", {}).get("media", {})
+        if media_info:
+            encrypted_media = backup_dir / media_info.get("filename", "media.enc")
+            if compute_sha256(encrypted_media) != media_info.get("sha256"):
+                raise ValueError("Encrypted media checksum mismatch.")
+            raw_media_archive = target_media.parent / "media_restore.tar"
+            decrypt_file(encrypted_media, raw_media_archive, manifest.get("encryption_key_id"))
+            extract_root = target_media.parent / "media_extract"
+            if extract_root.exists():
+                shutil.rmtree(extract_root)
+            extract_root.mkdir(parents=True)
+            with tarfile.open(raw_media_archive, "r") as archive:
+                archive.extractall(extract_root, filter="data")
+            raw_media_archive.unlink()
+            backup_media = extract_root / "media"
         if backup_media.exists():
             print(f"[*] Restoring media files to: {target_media}...")
             if target_media.exists():
@@ -204,6 +189,12 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
             shutil.copytree(backup_media, target_media)
             restored_media_count = sum(1 for p in target_media.rglob("*") if p.is_file())
             result["media_files_verified"] = restored_media_count
+            for relative_name, expected in manifest.get("media_checksums", {}).items():
+                restored_file = target_media / Path(relative_name)
+                if not restored_file.is_file() or compute_sha256(restored_file) != expected:
+                    raise RuntimeError(f"Media checksum mismatch: {relative_name}")
+            if restored_media_count != manifest.get("media_file_count", 0):
+                raise RuntimeError("Restored media count does not match the recovery manifest.")
             print(f"[+] Media files restored: {restored_media_count} files (Manifest: {manifest.get('media_file_count', 0)})")
 
         elapsed = round(time.time() - start_time, 3)

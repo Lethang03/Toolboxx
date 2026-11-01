@@ -124,7 +124,7 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
               <Headphones className="w-4 h-4 text-primary-600" />
               Tệp Ghi âm Hiện trường (Audio Source)
             </h4>
-            <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50 text-[10px]">
+            <Badge variant="warning" className="border border-amber-400 text-[10px]">
               Môi trường Giả lập (Simulation)
             </Badge>
           </div>
