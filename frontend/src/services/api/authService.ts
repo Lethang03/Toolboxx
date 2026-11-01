@@ -6,20 +6,12 @@ import { IAuthService } from '../types';
 import { User, ApiToken } from '../../types';
 import { apiClient } from './client';
 
-let sessionRestorePromise: Promise<{ user: User; token: string }> | null = null;
-
 export class ApiAuthService implements IAuthService {
   async getCurrentUser(): Promise<User | null> {
     try {
       if (!apiClient.getToken()) {
-        if (!sessionRestorePromise) {
-          sessionRestorePromise = apiClient.post<{ user: User; token: string }>('/auth/token/refresh/');
-        }
-        const session = await sessionRestorePromise.finally(() => {
-          sessionRestorePromise = null;
-        });
-        apiClient.setToken(session.token);
-        return session.user;
+        const session = await apiClient.refreshSession();
+        return session.user as User;
       }
       const user = await apiClient.get<User>('/auth/me/');
       return user;

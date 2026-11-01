@@ -150,6 +150,19 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
     onChange(null);
   };
 
+  const handleAudioFile = (file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      alert('Tệp âm thanh vượt quá dung lượng tối đa cho phép (10MB).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => onChange({
+      name: file.name, type: file.type, size: file.size,
+      dataUrl: event.target?.result as string,
+    });
+    reader.readAsDataURL(file);
+  };
+
   // Handle Repeat Groups
   const repeatItems: Array<Record<string, any>> = Array.isArray(value) ? value : [{}];
   const handleAddRepeatItem = () => {
@@ -743,6 +756,12 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         {/* AUDIO */}
         {question.type === 'audio' && (
           <div className="space-y-3">
+            <input
+              type="file"
+              accept="audio/*"
+              onChange={(e) => e.target.files?.[0] && handleAudioFile(e.target.files[0])}
+              className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700"
+            />
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">

@@ -379,7 +379,25 @@ class FormSchemaView(DocumentedAPIView):
             'deployedAt': form_asset.deployed_at,
             'updatedAt': form_asset.updated_at,
             'questions': form_asset.schema_data.get('questions', []),
-            'pages': form_asset.schema_data.get('pages', [])
+            'pages': form_asset.schema_data.get('pages', []),
+            'choiceLists': form_asset.schema_data.get('choiceLists', {})
+        })
+
+
+class PublishedFormSchemaView(DocumentedAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
+        form = get_object_or_404(FormAsset, project=project, is_deployed=True)
+        version = get_object_or_404(FormAssetVersion, form_asset=form, version_tag=form.deployed_version)
+        schema = version.schema_snapshot
+        return Response({
+            'id': form.id, 'title': form.title, 'version': version.version_tag,
+            'isDeployed': True, 'deployedVersion': version.version_tag,
+            'deployedAt': form.deployed_at, 'updatedAt': version.created_at,
+            'questions': schema.get('questions', []), 'pages': schema.get('pages', []),
+            'choiceLists': schema.get('choiceLists', {}),
         })
 
     def put(self, request, pk):
@@ -392,7 +410,8 @@ class FormSchemaView(DocumentedAPIView):
 
         form_asset.schema_data = {
             'questions': questions,
-            'pages': pages
+            'pages': pages,
+            'choiceLists': schema.get('choiceLists', form_asset.schema_data.get('choiceLists', {})),
         }
         if 'title' in schema:
             form_asset.title = schema['title']
@@ -416,8 +435,14 @@ class FormSchemaView(DocumentedAPIView):
             'deployedAt': form_asset.deployed_at,
             'updatedAt': form_asset.updated_at,
             'questions': form_asset.schema_data.get('questions', []),
-            'pages': form_asset.schema_data.get('pages', [])
+            'pages': form_asset.schema_data.get('pages', []),
+            'choiceLists': form_asset.schema_data.get('choiceLists', {})
         })
+
+# Preserve the draft endpoint's update handler while the published endpoint remains read-only.
+FormSchemaView.put = PublishedFormSchemaView.put
+PublishedFormSchemaView.http_method_names = ['get', 'head', 'options']
+
 
 class FormDeployView(DocumentedAPIView):
     permission_classes = [permissions.IsAuthenticated]

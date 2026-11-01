@@ -11,6 +11,10 @@ export class ApiFormService implements IFormService {
     return apiClient.get<FormSchema>(`/projects/${projectId}/form/`);
   }
 
+  async getPublishedSchema(projectId: string): Promise<FormSchema> {
+    return apiClient.get<FormSchema>(`/projects/${projectId}/form/published/`);
+  }
+
   async saveSchema(projectId: string, schema: FormSchema): Promise<FormSchema> {
     return apiClient.put<FormSchema>(`/projects/${projectId}/form/`, schema);
   }

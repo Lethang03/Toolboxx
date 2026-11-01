@@ -22,7 +22,7 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'email', 'role', 'created_at']
 
-    def get_organizationId(self, obj):
+    def get_organizationId(self, obj) -> str | None:
         membership = obj.org_memberships.order_by('joined_at').first()
         return membership.organization_id if membership else None
 

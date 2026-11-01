@@ -4,7 +4,7 @@
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 let accessToken: string | null = null;
-let refreshRequest: Promise<{ token: string }> | null = null;
+let refreshRequest: Promise<{ user?: any; token: string }> | null = null;
 
 function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
@@ -36,6 +36,22 @@ export const apiClient = {
 
   removeToken(): void {
     accessToken = null;
+  },
+
+  async refreshSession(): Promise<{ user?: any; token: string }> {
+    if (!refreshRequest) {
+      const refreshCsrf = getCookie('csrftoken');
+      refreshRequest = fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+        method: 'POST', credentials: 'include',
+        headers: refreshCsrf ? { 'X-CSRFToken': refreshCsrf } : {},
+      }).then(async (refreshResponse) => {
+        if (!refreshResponse.ok) throw new ApiError('Session expired', refreshResponse.status);
+        return refreshResponse.json() as Promise<{ token: string }>;
+      }).finally(() => { refreshRequest = null; });
+    }
+    const session = await refreshRequest;
+    this.setToken(session.token);
+    return session;
   },
 
   async request<T>(endpoint: string, options: RequestInit = {}, allowRefresh = true): Promise<T> {
@@ -70,20 +86,8 @@ export const apiClient = {
     });
 
     if (response.status === 401 && allowRefresh && !endpoint.includes('/auth/token/refresh/')) {
-      if (!refreshRequest) {
-        const refreshCsrf = getCookie('csrftoken');
-        refreshRequest = fetch(`${API_BASE_URL}/auth/token/refresh/`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: refreshCsrf ? { 'X-CSRFToken': refreshCsrf } : {},
-        }).then(async (refreshResponse) => {
-          if (!refreshResponse.ok) throw new ApiError('Session expired', refreshResponse.status);
-          return refreshResponse.json() as Promise<{ token: string }>;
-        }).finally(() => { refreshRequest = null; });
-      }
       try {
-        const session = await refreshRequest;
-        this.setToken(session.token);
+        await this.refreshSession();
         return this.request<T>(endpoint, options, false);
       } catch {
         this.removeToken();
@@ -132,6 +136,20 @@ export const apiClient = {
 
   delete<T>(endpoint: string, headers?: Record<string, string>): Promise<T> {
     return this.request<T>(endpoint, { method: 'DELETE', headers });
+  },
+
+  async upload<T>(endpoint: string, form: FormData): Promise<T> {
+    const csrf = getCookie('csrftoken');
+    const headers: Record<string, string> = {};
+    const token = this.getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (csrf) headers['X-CSRFToken'] = csrf;
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST', body: form, headers, credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) throw new ApiError(data?.error || 'Upload failed', response.status, data);
+    return data as T;
   },
 };
 

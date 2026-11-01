@@ -69,6 +69,7 @@ export interface Project {
   deletedAt?: string;
   createdAt: string;
   updatedAt: string;
+  revisionNumber?: number;
 }
 
 export interface ProjectCollaborator {

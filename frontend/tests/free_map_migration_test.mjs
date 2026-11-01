@@ -67,7 +67,7 @@ async function runTests() {
     await page.waitForLoadState('networkidle');
 
     // Click on "Bản đồ GPS" tab
-    const mapTabBtn = page.locator('button:has-text("Bản đồ")').first();
+    const mapTabBtn = page.locator('#project-tab-map, button:has-text("Bản đồ")').first();
     await mapTabBtn.waitFor({ state: 'visible', timeout: 5000 });
     await mapTabBtn.click();
     await page.waitForTimeout(1500);

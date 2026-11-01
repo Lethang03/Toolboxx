@@ -2,7 +2,7 @@ from django.urls import path
 from .views import (
     ProjectListCreateView, ProjectDetailView, ProjectCloneView,
     ProjectTrashCollectionView, ProjectTrashActionView, ProjectCollaboratorsView, ProjectCollaboratorDetailView,
-    ProjectOwnershipTransferView, FormSchemaView, FormDeployView, FormVersionListView
+    ProjectOwnershipTransferView, FormSchemaView, PublishedFormSchemaView, FormDeployView, FormVersionListView
 )
 
 urlpatterns = [
@@ -15,6 +15,7 @@ urlpatterns = [
     path('<str:pk>/collaborators/<str:collab_id>/', ProjectCollaboratorDetailView.as_view(), name='project-collaborator-detail'),
     path('<str:pk>/ownership/', ProjectOwnershipTransferView.as_view(), name='project-ownership-transfer'),
     path('<str:pk>/form/', FormSchemaView.as_view(), name='project-form-schema'),
+    path('<str:pk>/form/published/', PublishedFormSchemaView.as_view(), name='project-form-published'),
     path('<str:pk>/form/deploy/', FormDeployView.as_view(), name='project-form-deploy'),
     path('<str:pk>/form/versions/', FormVersionListView.as_view(), name='project-form-versions'),
 ]

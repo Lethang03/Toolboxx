@@ -54,6 +54,7 @@ export interface IProjectService {
 
 export interface IFormService {
   getSchema(projectId: string): Promise<FormSchema>;
+  getPublishedSchema(projectId: string): Promise<FormSchema>;
   saveSchema(projectId: string, schema: FormSchema): Promise<FormSchema>;
   addQuestion(projectId: string, question: Omit<Question, 'id' | 'order'>): Promise<Question>;
   updateQuestion(projectId: string, questionId: string, updates: Partial<Question>): Promise<Question>;
@@ -68,7 +69,7 @@ export interface IFormService {
 export interface ISubmissionService {
   getSubmissions(projectId: string, filter?: { status?: string; search?: string; gps?: 'all' | 'has_gps' | 'no_gps' }): Promise<Submission[]>;
   getSubmissionById(id: string): Promise<Submission | null>;
-  createSubmission(projectId: string, formId: string, data: Record<string, any>, location?: any): Promise<Submission>;
+  createSubmission(projectId: string, formId: string, data: Record<string, any>, location?: any, idempotencyKey?: string): Promise<Submission>;
   duplicateSubmission(id: string): Promise<Submission>;
   updateSubmission(id: string, data: Record<string, any>): Promise<Submission>;
   updateValidationStatus(id: string, status: ValidationStatus): Promise<Submission>;

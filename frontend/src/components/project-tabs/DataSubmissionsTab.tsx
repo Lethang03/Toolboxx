@@ -97,8 +97,8 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
       let valB: any = b[sortField as keyof Submission];
 
       if (sortField === 'household_head') {
-        valA = a.data.household_head || '';
-        valB = b.data.household_head || '';
+        valA = a.data.household_head || a.data.household || '';
+        valB = b.data.household_head || b.data.household || '';
       } else if (sortField === 'head_age') {
         valA = Number(a.data.head_age) || 0;
         valB = Number(b.data.head_age) || 0;
@@ -468,7 +468,7 @@ export const DataSubmissionsTab: React.FC<DataSubmissionsTabProps> = ({ project 
                   )}
                   {visibleColumns.household_head && (
                     <td className="p-3 font-semibold text-slate-900">
-                      {sub.data.household_head || 'Chưa nhập'}
+                      {sub.data.household_head || sub.data.household || 'Chưa nhập'}
                     </td>
                   )}
                   {visibleColumns.head_age && (

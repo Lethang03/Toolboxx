@@ -11,7 +11,7 @@ import {
 
 import { 
   realAuthService, realOrgService, realAuditService,
-  realProjectService, realFormService 
+  realProjectService, realFormService, realSubmissionService
 } from './api';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -24,7 +24,7 @@ export const projectService = USE_MOCK ? mockProjectService : realProjectService
 export const formService = USE_MOCK ? mockFormService : realFormService;
 
 // Remaining Modules (Integrated in subsequent batches)
-export const submissionService = mockSubmissionService;
+export const submissionService = USE_MOCK ? mockSubmissionService : realSubmissionService;
 export const reportService = mockReportService;
 export const webhookService = mockWebhookService;
 export const aiService = mockAiService;

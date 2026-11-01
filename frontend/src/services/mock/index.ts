@@ -301,6 +301,9 @@ export const mockFormService: IFormService = {
     await delay(150);
     return MockStore.getFormSchema(projectId);
   },
+  async getPublishedSchema(projectId: string): Promise<FormSchema> {
+    return this.getSchema(projectId);
+  },
   async saveSchema(projectId: string, schema: FormSchema): Promise<FormSchema> {
     await delay(200);
     const updated = { ...schema, updatedAt: new Date().toISOString() };
@@ -688,7 +691,7 @@ export const mockSubmissionService: ISubmissionService = {
     await delay(80);
     return MockStore.getSubmissions().find(s => s.id === id) || null;
   },
-  async createSubmission(projectId: string, formId: string, data: Record<string, any>, location?: any): Promise<Submission> {
+  async createSubmission(projectId: string, formId: string, data: Record<string, any>, location?: any, _idempotencyKey?: string): Promise<Submission> {
     await delay(250);
     const all = MockStore.getSubmissions();
     const newSub: Submission = {

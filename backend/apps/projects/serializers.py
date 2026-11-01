@@ -24,11 +24,15 @@ class ProjectSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'ownerId', 'isTrashed', 'createdAt', 'updatedAt']
 
     def get_submissionsCount(self, obj):
-        # Default 0 before Submission model integration in Batch 03
-        return getattr(obj, 'submissions_count', 0)
+        if hasattr(obj, 'submissions'):
+            return obj.submissions.filter(status='active').count()
+        return 0
 
     def get_lastSubmissionAt(self, obj):
-        return getattr(obj, 'last_submission_at', None)
+        if hasattr(obj, 'submissions'):
+            latest = obj.submissions.filter(status='active').order_by('-submitted_at').first()
+            return latest.submitted_at if latest else None
+        return None
 
     def get_formId(self, obj):
         if hasattr(obj, 'form_asset') and obj.form_asset:

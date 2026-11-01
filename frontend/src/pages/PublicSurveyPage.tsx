@@ -32,6 +32,7 @@ export const PublicSurveyPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedUuid, setSubmittedUuid] = useState<string | null>(null);
   const [submittedAt, setSubmittedAt] = useState<string>(new Date().toISOString());
+  const submissionKeyRef = useRef<string>(crypto.randomUUID());
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   // Redesign state additions
@@ -76,7 +77,7 @@ export const PublicSurveyPage: React.FC = () => {
   useEffect(() => {
     if (!id) return;
     projectService.getProjectById(id).then(setProject);
-    formService.getSchema(id).then((sc: FormSchema) => {
+    formService.getPublishedSchema(id).then((sc: FormSchema) => {
       setSchema(sc);
 
       const getDefaultPreFill = (qList: Question[]) => {
@@ -396,7 +397,7 @@ export const PublicSurveyPage: React.FC = () => {
     if (!isOnline) {
       const offlineItem = {
         id: 'offline-' + Date.now(),
-        submissionUuid: 'offline-' + Math.random().toString(36).substring(2, 14),
+        submissionUuid: crypto.randomUUID(),
         projectId: id || 'proj-1',
         formId: schema?.id || 'form-proj-1',
         formVersion: schema?.version || 'v1.0.0',
@@ -420,12 +421,14 @@ export const PublicSurveyPage: React.FC = () => {
         id || 'proj-1',
         schema?.id || 'form-proj-1',
         answers,
-        location
+        location,
+        submissionKeyRef.current
       );
       setIsSubmitting(false);
       setSubmittedUuid(sub.submissionUuid);
       setSubmittedAt(sub.submittedAt);
       localStorage.removeItem(draftKey);
+      submissionKeyRef.current = crypto.randomUUID();
       success('Gửi phiếu khảo sát thành công!', `Mã số phiếu: ${sub.submissionUuid}`);
     } catch {
       setIsSubmitting(false);
@@ -443,7 +446,8 @@ export const PublicSurveyPage: React.FC = () => {
           item.projectId,
           item.formId,
           item.data,
-          item.location
+          item.location,
+          item.submissionUuid
         );
         count++;
       }

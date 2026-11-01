@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'apps.organizations',
     'apps.audit',
     'apps.projects',
+    'apps.submissions',
 ]
 
 MIDDLEWARE = [
@@ -134,6 +135,7 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+SUBMISSION_MAX_FILE_SIZE = int(os.environ.get('SUBMISSION_MAX_FILE_SIZE', 10 * 1024 * 1024))
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -205,6 +207,7 @@ CORS_ALLOW_HEADERS = [
     'x-csrftoken',
     'x-requested-with',
     'x-organization-id',
+    'idempotency-key',
 ]
 
 AUTH_REFRESH_COOKIE = 'munashi_refresh'
