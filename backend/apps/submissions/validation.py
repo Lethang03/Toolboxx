@@ -17,12 +17,24 @@ def validate_location(location):
         raise serializers.ValidationError({'location': 'Longitude must be between -180 and 180.'})
 
 
+METADATA_NAMES = {
+    'start', 'end', 'today', 'deviceid', 'imei', 'phonenumber',
+    'username', 'email', 'simserial', 'subscriberid', 'audit',
+    'meta', 'instanceID', 'formhub', '__version__'
+}
+
+
 def validate_answers(schema, answers, allowed_attachment_ids=None):
     if not isinstance(answers, dict):
         raise serializers.ValidationError({'data': 'Answers must be an object.'})
     questions = _questions(schema)
     known = {q.get('name') or q.get('id'): q for q in questions if q.get('name') or q.get('id')}
-    unknown = set(answers) - set(known)
+    
+    metadata_fields = schema.get('metadata', []) if isinstance(schema, dict) else []
+    metadata_names = {m.get('name') for m in metadata_fields if isinstance(m, dict) and m.get('name')}
+    allowed_meta = METADATA_NAMES | metadata_names
+    
+    unknown = set(answers) - set(known) - allowed_meta
     if unknown:
         raise serializers.ValidationError({'data': f'Unknown question names: {sorted(unknown)}'})
     errors = {}

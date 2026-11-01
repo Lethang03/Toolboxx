@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Project, FormSchema, Question, QuestionType, ChoiceOption, FormVersionSnapshot, LibraryQuestionBlock } from '../../types';
+import { Project, FormSchema, Question, QuestionType, ChoiceOption, FormVersionSnapshot, LibraryQuestionBlock, FormMetadataField } from '../../types';
 import { formService, libraryService } from '../../services';
 import { useToast } from '../../context/ToastContext';
 import { QuestionRenderer } from '../survey/QuestionRenderer';
@@ -18,6 +18,11 @@ import {
 } from 'lucide-react';
 import { Button, Badge, Modal, Drawer, Card } from '../ui';
 
+const METADATA_TYPES = new Set([
+  'start', 'end', 'today', 'deviceid', 'imei', 'phonenumber',
+  'username', 'email', 'simserial', 'subscriberid', 'audit'
+]);
+
 interface FormBuilderTabProps {
   project: Project;
   schema: FormSchema;
@@ -33,7 +38,18 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
 
   const [questions, setQuestions] = useState<Question[]>(schema.questions || []);
   const [choiceLists, setChoiceLists] = useState<Record<string, ChoiceOption[]>>(schema.choiceLists || {});
+  const [metadataFields, setMetadataFields] = useState<FormMetadataField[]>(schema.metadata || []);
   const [selectedQuestion, setSelectedQuestion] = useState<Question | null>(null);
+
+  useEffect(() => {
+    setQuestions(schema.questions || []);
+    setChoiceLists(schema.choiceLists || {});
+    setMetadataFields(schema.metadata || []);
+  }, [schema]);
+
+  const visibleQuestions = useMemo(() => {
+    return questions.filter(q => !METADATA_TYPES.has(q.type) && !(q.type === 'text' && METADATA_TYPES.has(q.name)));
+  }, [questions]);
   
   // Modals & Drawers state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -154,8 +170,8 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
 
   // Candidates for skip logic (numeric or select or text questions)
   const availableQuestionVars = useMemo(() => {
-    return questions.filter(q => q.type !== 'begin_group' && q.type !== 'end_group' && q.type !== 'end_repeat');
-  }, [questions]);
+    return visibleQuestions.filter(q => q.type !== 'begin_group' && q.type !== 'end_group' && q.type !== 'end_repeat');
+  }, [visibleQuestions]);
 
   // Compute live preview answers when calculations change
   const handlePreviewAnswerChange = (qName: string, val: any) => {
@@ -183,13 +199,19 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
   // SCHEMA OPERATIONS
   // ==============================================================================
 
-  const syncSchemaUpdate = async (updatedQuestions: Question[], updatedChoiceLists = choiceLists) => {
+  const syncSchemaUpdate = async (
+    updatedQuestions: Question[], 
+    updatedChoiceLists = choiceLists,
+    updatedMetadata = metadataFields
+  ) => {
     setQuestions(updatedQuestions);
     setChoiceLists(updatedChoiceLists);
+    setMetadataFields(updatedMetadata);
     const newSchema: FormSchema = { 
       ...schema, 
       questions: updatedQuestions,
       choiceLists: updatedChoiceLists,
+      metadata: updatedMetadata,
       updatedAt: new Date().toISOString()
     };
     await formService.saveSchema(project.id, newSchema);
@@ -571,6 +593,7 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
         const reloaded = await formService.getSchema(project.id);
         setQuestions(reloaded.questions);
         setChoiceLists(reloaded.choiceLists || {});
+        setMetadataFields(reloaded.metadata || []);
         onSchemaUpdated(reloaded);
         setIsXlsformModalOpen(false);
         setImportFile(null);
@@ -773,9 +796,36 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
         </div>
       )}
 
+      {/* XLSForm Metadata Fields Notice */}
+      {metadataFields.length > 0 && (
+        <div id="xlsform-metadata-banner" className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 text-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Siêu dữ liệu XLSForm tự động (Metadata) ({metadataFields.length} trường)
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Tự động ghi nhận lúc thu thập khảo sát, không hiển thị thành câu hỏi nhập liệu
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {metadataFields.map((meta, idx) => (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-mono text-[11px] shadow-2xs"
+                title={`${meta.type} (${meta.dataType})`}
+              >
+                <span className="font-bold text-primary-600">{meta.name}</span>
+                <span className="text-[10px] text-slate-400">({meta.type})</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Questions Canvas List */}
       <div className="space-y-3">
-        {questions.length === 0 ? (
+        {visibleQuestions.length === 0 ? (
           <div className="bg-white rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center space-y-3">
             <Layers className="w-10 h-10 text-slate-300 mx-auto" />
             <h3 className="font-bold text-slate-700 text-sm">Chưa có câu hỏi nào trong biểu mẫu</h3>
@@ -792,7 +842,7 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
             </Button>
           </div>
         ) : (
-          questions.map((q, idx) => {
+          visibleQuestions.map((q, idx) => {
             const isBeginGroup = q.type === 'begin_group';
             const isBeginRepeat = q.type === 'begin_repeat';
             const isEndGroup = q.type === 'end_group' || q.type === 'end_repeat';
@@ -801,6 +851,7 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
             return (
               <div
                 key={q.id}
+                id={`q-card-${q.name}`}
                 draggable
                 onDragStart={(e) => handleDragStart(e, idx)}
                 onDragOver={handleDragOver}
@@ -1650,7 +1701,7 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
               : 'w-full'
           }`}>
             <div className="space-y-4">
-              {questions
+              {visibleQuestions
                 .filter(q => {
                   // Live relevant skip logic in preview
                   return evaluateRelevant(q.relevant, previewAnswers);

@@ -46,11 +46,13 @@ def process_export_job(self, job_id: str):
         job.save()
 
         # 2. Extract column headers and rows
-        # Discover all keys across submissions
+        # Discover all keys across submissions (answers + metadata)
         field_set = set()
         for sub in submissions:
             if isinstance(sub.answers, dict):
                 field_set.update(sub.answers.keys())
+            if isinstance(sub.metadata, dict):
+                field_set.update(sub.metadata.keys())
 
         # Sort fields with standard metadata first
         system_fields = ['_id', '_uuid', '_submitted_at', '_validation_status', '_latitude', '_longitude']
@@ -70,6 +72,12 @@ def process_export_job(self, job_id: str):
                 '_latitude': sub.location.get('latitude') if sub.location else '',
                 '_longitude': sub.location.get('longitude') if sub.location else '',
             }
+            if isinstance(sub.metadata, dict):
+                for k, v in sub.metadata.items():
+                    if isinstance(v, (dict, list)):
+                        row_dict[k] = json.dumps(v, ensure_ascii=False)
+                    else:
+                        row_dict[k] = v
             if isinstance(sub.answers, dict):
                 for k, v in sub.answers.items():
                     if isinstance(v, (dict, list)):

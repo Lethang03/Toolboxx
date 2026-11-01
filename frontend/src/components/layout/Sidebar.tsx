@@ -13,7 +13,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
-  const { organizations, currentOrg, setCurrentOrg } = useOrg();
+  const { organizations, currentOrg, setCurrentOrg, isLoading } = useOrg();
 
   const navItems = [
     { label: 'Bảng điều khiển', to: '/dashboard', icon: LayoutDashboard },
@@ -70,21 +70,35 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
             Tổ chức hoạt động
           </label>
           <div className="relative">
-            <select
-              value={currentOrg?.id || ''}
-              onChange={(e) => {
-                const selected = organizations.find(o => o.id === e.target.value);
-                if (selected) setCurrentOrg(selected);
-              }}
-              className="w-full bg-slate-800 text-white text-xs rounded-lg px-3 py-2 appearance-none border border-slate-700 focus:outline-none focus:border-primary-500 cursor-pointer pr-8 font-medium truncate"
-            >
-              {organizations.map(org => (
-                <option key={org.id} value={org.id}>
-                  {org.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none" />
+            {isLoading ? (
+              <div className="w-full bg-slate-800/70 text-slate-400 text-xs rounded-lg px-3 py-2 border border-slate-700/60 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-primary-400 animate-pulse" />
+                <span className="truncate">Đang tải tổ chức...</span>
+              </div>
+            ) : organizations.length === 0 ? (
+              <div className="w-full bg-slate-800/70 text-slate-400 text-xs rounded-lg px-3 py-2 border border-slate-700/60 truncate">
+                Chưa có tổ chức nào
+              </div>
+            ) : (
+              <>
+                <select
+                  id="active-org-select"
+                  value={currentOrg?.id || ''}
+                  onChange={(e) => {
+                    const selected = organizations.find(o => String(o.id) === String(e.target.value));
+                    if (selected) setCurrentOrg(selected);
+                  }}
+                  className="w-full bg-slate-800 text-white text-xs rounded-lg px-3 py-2 appearance-none border border-slate-700 focus:outline-none focus:border-primary-500 cursor-pointer pr-8 font-medium truncate"
+                >
+                  {organizations.map(org => (
+                    <option key={org.id} value={org.id}>
+                      {org.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none" />
+              </>
+            )}
           </div>
         </div>
 

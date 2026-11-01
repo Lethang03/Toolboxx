@@ -34,6 +34,7 @@ export const PublicSurveyPage: React.FC = () => {
   const [submittedUuid, setSubmittedUuid] = useState<string | null>(null);
   const [submittedAt, setSubmittedAt] = useState<string>(new Date().toISOString());
   const submissionKeyRef = useRef<string>(crypto.randomUUID());
+  const startTimeRef = useRef<string>(new Date().toISOString());
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   // Redesign state additions
@@ -507,6 +508,15 @@ export const PublicSurveyPage: React.FC = () => {
     const submissionUuid = crypto.randomUUID();
     const nowIso = new Date().toISOString();
 
+    // Attach runtime metadata
+    const finalAnswers = { ...answers };
+    finalAnswers.start = startTimeRef.current;
+    finalAnswers.end = nowIso;
+    finalAnswers.today = nowIso.split('T')[0];
+    if (!finalAnswers.deviceid) {
+      finalAnswers.deviceid = 'web-' + (localStorage.getItem('munashi_client_id') || 'browser');
+    }
+
     // Check reachability if isOnline is true
     let reachable = isOnline;
     if (reachable) {
@@ -525,7 +535,7 @@ export const PublicSurveyPage: React.FC = () => {
         submittedAt: nowIso,
         createdAt: nowIso,
         updatedAt: nowIso,
-        data: { ...answers },
+        data: { ...finalAnswers },
         location,
         status: 'READY_TO_SEND',
         retryCount: 0,
@@ -548,7 +558,7 @@ export const PublicSurveyPage: React.FC = () => {
       const sub = await submissionService.createSubmission(
         id || 'proj-1',
         schema?.id || 'form-proj-1',
-        answers,
+        finalAnswers,
         location,
         submissionKeyRef.current
       );
@@ -572,7 +582,7 @@ export const PublicSurveyPage: React.FC = () => {
         submittedAt: nowIso,
         createdAt: nowIso,
         updatedAt: nowIso,
-        data: { ...answers },
+        data: { ...finalAnswers },
         location,
         status: 'READY_TO_SEND',
         retryCount: 0,

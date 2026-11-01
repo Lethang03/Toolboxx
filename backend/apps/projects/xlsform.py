@@ -3,6 +3,8 @@
 XLSForm Parser for Munashi Toolbox
 Supports Excel (.xlsx, .xls), CSV, TSV, and JSON formats.
 Follows standard ODK / KoboToolbox / pyxform specifications.
+Correctly separates XLSForm metadata fields (start, end, today, deviceid, username, etc.)
+from interactive survey questions.
 """
 
 import io
@@ -15,6 +17,7 @@ import openpyxl
 
 logger = logging.getLogger(__name__)
 
+# Standard XLSForm / ODK / KoboToolbox Survey Question Types
 SUPPORTED_TYPES = {
     'text': 'text',
     'string': 'text',
@@ -48,6 +51,22 @@ SUPPORTED_TYPES = {
     'end_repeat': 'end_repeat',
 }
 
+# Standard XLSForm Metadata Types (collected automatically by runtime, not questions)
+METADATA_TYPES = {
+    'start': 'datetime',
+    'end': 'datetime',
+    'today': 'date',
+    'deviceid': 'string',
+    'imei': 'string',
+    'phonenumber': 'string',
+    'username': 'string',
+    'email': 'string',
+    'simserial': 'string',
+    'subscriberid': 'string',
+    'audit': 'audit',
+}
+
+
 def _normalize_lang_key(key: str) -> str:
     """Normalize language labels such as 'label::Vietnamese (vi)' or 'label::vi' -> 'vi'"""
     match = re.search(r'\(([^)]+)\)', key)
@@ -71,7 +90,6 @@ def _extract_multilang(row_dict: Dict[str, Any], prefix: str, default_val: str =
     """Extract multilingual strings like label::English, label::Vietnamese, or plain label"""
     result: Dict[str, str] = {}
     
-    # Check for prefix::...
     for k, v in row_dict.items():
         if v is None:
             continue
@@ -98,6 +116,47 @@ def _extract_multilang(row_dict: Dict[str, Any], prefix: str, default_val: str =
     return result
 
 
+def sanitize_schema_metadata(schema_data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Separates metadata fields (start, end, today, deviceid, username) from interactive survey questions
+    to protect both newly imported and pre-existing legacy form assets.
+    """
+    if not isinstance(schema_data, dict):
+        return schema_data
+
+    questions = schema_data.get('questions', [])
+    metadata = list(schema_data.get('metadata', []))
+    meta_names = {m.get('name') for m in metadata if isinstance(m, dict) and m.get('name')}
+
+    clean_questions = []
+    for q in questions:
+        q_name = str(q.get('name', '')).lower().strip()
+        q_type = str(q.get('type', '')).lower().strip()
+
+        # Check if question is an XLSForm metadata type or named start/end with type text
+        is_metadata = (
+            q_type in METADATA_TYPES or
+            (q_name in ('start', 'end', 'today', 'deviceid') and q_type in ('text', 'string', 'datetime', 'date'))
+        )
+
+        if is_metadata:
+            if q_name not in meta_names:
+                actual_type = q_type if q_type in METADATA_TYPES else q_name
+                metadata.append({
+                    'name': q.get('name', q_name),
+                    'type': actual_type,
+                    'dataType': METADATA_TYPES.get(actual_type, 'string'),
+                    'label': q.get('label', {}).get('vi', q_name) if isinstance(q.get('label'), dict) else str(q.get('label') or q_name)
+                })
+                meta_names.add(q_name)
+        else:
+            clean_questions.append(q)
+
+    schema_data['questions'] = clean_questions
+    schema_data['metadata'] = metadata
+    return schema_data
+
+
 def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str, Any]:
     """
     Parse an Excel (.xlsx / .xls) workbook containing standard XLSForm sheets.
@@ -105,6 +164,7 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
     warnings: List[str] = []
     errors: List[str] = []
     questions: List[Dict[str, Any]] = []
+    metadata_fields: List[Dict[str, Any]] = []
     choice_lists: Dict[str, List[Dict[str, Any]]] = {}
     settings: Dict[str, Any] = {}
     survey_title = 'Nhập từ XLSForm'
@@ -188,7 +248,6 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
         # 3. Parse Survey Sheet
         survey_sheet_name = sheet_map.get('survey') or sheet_map.get('questions')
         if not survey_sheet_name and len(wb.sheetnames) > 0:
-            # Fallback to the first sheet if 'survey' not explicitly found
             survey_sheet_name = wb.sheetnames[0]
             warnings.append(f"Không tìm thấy sheet 'survey', sử dụng sheet đầu tiên: '{survey_sheet_name}'")
 
@@ -199,7 +258,9 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
                 'surveyTitle': survey_title,
                 'questionCount': 0,
                 'choiceListCount': 0,
+                'metadataCount': 0,
                 'questions': [],
+                'metadata': [],
                 'choiceLists': {},
                 'warnings': warnings,
                 'errors': errors
@@ -214,7 +275,9 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
                 'surveyTitle': survey_title,
                 'questionCount': 0,
                 'choiceListCount': 0,
+                'metadataCount': 0,
                 'questions': [],
+                'metadata': [],
                 'choiceLists': {},
                 'warnings': warnings,
                 'errors': errors
@@ -238,7 +301,9 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
                 'surveyTitle': survey_title,
                 'questionCount': 0,
                 'choiceListCount': 0,
+                'metadataCount': 0,
                 'questions': [],
+                'metadata': [],
                 'choiceLists': {},
                 'warnings': warnings,
                 'errors': errors
@@ -256,8 +321,23 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
                 continue
 
             raw_name = str(r[name_idx]).strip() if name_idx != -1 and r[name_idx] is not None else ''
-            
-            # Handle Group / Repeat controls
+            base_type = raw_type.split()[0].lower()
+            lower_name = raw_name.lower().strip()
+
+            # A. Handle Standard XLSForm Metadata fields (start, end, today, deviceid, username, etc.)
+            # These are NOT questions to be rendered or answered by respondents!
+            if base_type in METADATA_TYPES or (lower_name in METADATA_TYPES and base_type in METADATA_TYPES):
+                meta_name = raw_name or base_type
+                meta_label = str(row_dict.get('label') or meta_name).strip()
+                metadata_fields.append({
+                    'name': meta_name,
+                    'type': base_type,
+                    'dataType': METADATA_TYPES.get(base_type, 'string'),
+                    'label': meta_label
+                })
+                continue
+
+            # B. Handle Group / Repeat controls
             if raw_type.startswith('begin_group') or raw_type.startswith('begin group'):
                 group_id = raw_name or f"grp_{question_order}"
                 group_stack.append(group_id)
@@ -275,7 +355,7 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
                     group_stack.pop()
                 continue
 
-            # Parse Question Type & Choice List
+            # C. Parse Question Type & Choice List
             q_type = 'text'
             choice_list_name = None
 
@@ -290,7 +370,8 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
                 if len(parts) > 1:
                     choice_list_name = parts[1].strip()
             else:
-                base_type = raw_type.split()[0].lower()
+                if base_type not in SUPPORTED_TYPES:
+                    warnings.append(f"Kiểu '{raw_type}' chưa được hỗ trợ chuẩn xác, tự động gán kiểu 'text'.")
                 q_type = SUPPORTED_TYPES.get(base_type, 'text')
 
             if not raw_name:
@@ -369,8 +450,8 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
         logger.exception("Error parsing XLSForm workbook")
         errors.append(f"Không thể đọc tệp XLSForm: {str(e)}")
 
-    valid = len(errors) == 0 and len(questions) > 0
-    if len(questions) == 0 and not errors:
+    valid = len(errors) == 0 and (len(questions) > 0 or len(metadata_fields) > 0)
+    if len(questions) == 0 and len(metadata_fields) == 0 and not errors:
         errors.append("Không tìm thấy câu hỏi khảo sát nào trong tệp.")
 
     return {
@@ -378,7 +459,9 @@ def parse_xlsform_workbook(file_bytes_or_stream, filename: str = '') -> Dict[str
         'surveyTitle': survey_title,
         'questionCount': len(questions),
         'choiceListCount': len(choice_lists),
+        'metadataCount': len(metadata_fields),
         'questions': questions,
+        'metadata': metadata_fields,
         'choiceLists': choice_lists,
         'settings': settings,
         'warnings': warnings,
@@ -393,6 +476,7 @@ def parse_xlsform_csv(csv_content: str, filename: str = '') -> Dict[str, Any]:
     warnings: List[str] = []
     errors: List[str] = []
     questions: List[Dict[str, Any]] = []
+    metadata_fields: List[Dict[str, Any]] = []
     choice_lists: Dict[str, List[Dict[str, Any]]] = {}
     survey_title = 'Nhập từ CSV XLSForm'
 
@@ -404,7 +488,9 @@ def parse_xlsform_csv(csv_content: str, filename: str = '') -> Dict[str, Any]:
                 'surveyTitle': survey_title,
                 'questionCount': 0,
                 'choiceListCount': 0,
+                'metadataCount': 0,
                 'questions': [],
+                'metadata': [],
                 'choiceLists': {},
                 'warnings': [],
                 'errors': ['Tệp CSV rỗng hoặc chỉ có dòng tiêu đề.']
@@ -424,7 +510,9 @@ def parse_xlsform_csv(csv_content: str, filename: str = '') -> Dict[str, Any]:
                 'surveyTitle': survey_title,
                 'questionCount': 0,
                 'choiceListCount': 0,
+                'metadataCount': 0,
                 'questions': [],
+                'metadata': [],
                 'choiceLists': {},
                 'warnings': [],
                 'errors': ["Cột 'type' là bắt buộc trong tệp CSV khảo sát."]
@@ -442,6 +530,20 @@ def parse_xlsform_csv(csv_content: str, filename: str = '') -> Dict[str, Any]:
                 continue
 
             raw_name = (row.get(name_col) or '').strip() if name_col else ''
+            base_type = raw_type.split()[0].lower()
+            lower_name = raw_name.lower().strip()
+
+            # Handle Standard XLSForm Metadata fields (start, end, today, deviceid, username, etc.)
+            if base_type in METADATA_TYPES or (lower_name in METADATA_TYPES and base_type in METADATA_TYPES):
+                meta_name = raw_name or base_type
+                meta_label = str(row.get('label') or meta_name).strip()
+                metadata_fields.append({
+                    'name': meta_name,
+                    'type': base_type,
+                    'dataType': METADATA_TYPES.get(base_type, 'string'),
+                    'label': meta_label
+                })
+                continue
 
             if raw_type.startswith('begin_group') or raw_type.startswith('begin group'):
                 group_stack.append(raw_name or f"grp_{order}")
@@ -472,7 +574,8 @@ def parse_xlsform_csv(csv_content: str, filename: str = '') -> Dict[str, Any]:
                 if len(parts) > 1:
                     choice_list_name = parts[1].strip()
             else:
-                base_type = raw_type.split()[0].lower()
+                if base_type not in SUPPORTED_TYPES:
+                    warnings.append(f"Kiểu '{raw_type}' chưa được hỗ trợ chuẩn xác, tự động gán kiểu 'text'.")
                 q_type = SUPPORTED_TYPES.get(base_type, 'text')
 
             if not raw_name:
@@ -535,13 +638,15 @@ def parse_xlsform_csv(csv_content: str, filename: str = '') -> Dict[str, Any]:
         logger.exception("Error parsing XLSForm CSV")
         errors.append(f"Lỗi phân tích CSV: {str(e)}")
 
-    valid = len(errors) == 0 and len(questions) > 0
+    valid = len(errors) == 0 and (len(questions) > 0 or len(metadata_fields) > 0)
     return {
         'valid': valid,
         'surveyTitle': survey_title,
         'questionCount': len(questions),
         'choiceListCount': len(choice_lists),
+        'metadataCount': len(metadata_fields),
         'questions': questions,
+        'metadata': metadata_fields,
         'choiceLists': choice_lists,
         'warnings': warnings,
         'errors': errors
@@ -560,15 +665,19 @@ def parse_xlsform(file_data: Any, filename: str = '') -> Dict[str, Any]:
                 parsed = json.loads(content)
                 questions = parsed.get('questions') or parsed.get('survey') or []
                 choices = parsed.get('choiceLists') or parsed.get('choices') or {}
+                metadata = parsed.get('metadata') or []
+                sanitized = sanitize_schema_metadata({'questions': questions, 'metadata': metadata})
                 return {
-                    'valid': len(questions) > 0,
+                    'valid': len(sanitized['questions']) > 0 or len(sanitized['metadata']) > 0,
                     'surveyTitle': parsed.get('title') or 'Nhập từ JSON',
-                    'questionCount': len(questions),
+                    'questionCount': len(sanitized['questions']),
                     'choiceListCount': len(choices),
-                    'questions': questions,
+                    'metadataCount': len(sanitized['metadata']),
+                    'questions': sanitized['questions'],
+                    'metadata': sanitized['metadata'],
                     'choiceLists': choices,
                     'warnings': [],
-                    'errors': [] if len(questions) > 0 else ['JSON không chứa danh sách câu hỏi.']
+                    'errors': [] if (len(sanitized['questions']) > 0 or len(sanitized['metadata']) > 0) else ['JSON không chứa danh sách câu hỏi.']
                 }
             except Exception as e:
                 return {
@@ -576,7 +685,9 @@ def parse_xlsform(file_data: Any, filename: str = '') -> Dict[str, Any]:
                     'surveyTitle': 'Lỗi JSON',
                     'questionCount': 0,
                     'choiceListCount': 0,
+                    'metadataCount': 0,
                     'questions': [],
+                    'metadata': [],
                     'choiceLists': {},
                     'warnings': [],
                     'errors': [f'JSON không hợp lệ: {str(e)}']

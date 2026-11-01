@@ -18,7 +18,7 @@ from apps.organizations.models import Organization, OrganizationMember
 from apps.authentication.models import User
 from apps.audit.models import AuditEvent
 from .permissions import require_project_access, projects_visible_to
-from .xlsform import parse_xlsform
+from .xlsform import parse_xlsform, sanitize_schema_metadata
 
 class ProjectOperationSerializer(serializers.Serializer):
     pass
@@ -381,8 +381,9 @@ class FormSchemaView(DocumentedAPIView):
         project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         form_asset, _ = FormAsset.objects.get_or_create(
             project=project,
-            defaults={'title': f"Biểu mẫu {project.title}", 'schema_data': {'questions': [], 'pages': []}}
+            defaults={'title': f"Biểu mẫu {project.title}", 'schema_data': {'questions': [], 'pages': [], 'metadata': []}}
         )
+        schema = sanitize_schema_metadata(form_asset.schema_data or {})
         return Response({
             'id': form_asset.id,
             'title': form_asset.title,
@@ -391,9 +392,10 @@ class FormSchemaView(DocumentedAPIView):
             'deployedVersion': form_asset.deployed_version,
             'deployedAt': form_asset.deployed_at,
             'updatedAt': form_asset.updated_at,
-            'questions': form_asset.schema_data.get('questions', []),
-            'pages': form_asset.schema_data.get('pages', []),
-            'choiceLists': form_asset.schema_data.get('choiceLists', {})
+            'questions': schema.get('questions', []),
+            'pages': schema.get('pages', []),
+            'choiceLists': schema.get('choiceLists', {}),
+            'metadata': schema.get('metadata', []),
         })
 
 
@@ -407,13 +409,14 @@ class PublishedFormSchemaView(DocumentedAPIView):
         project = get_object_or_404(Project, id=pk, is_trashed=False)
         form = get_object_or_404(FormAsset, project=project, is_deployed=True)
         version = get_object_or_404(FormAssetVersion, form_asset=form, version_tag=form.deployed_version)
-        schema = version.schema_snapshot
+        schema = sanitize_schema_metadata(version.schema_snapshot or {})
         return Response({
             'id': form.id, 'title': form.title, 'version': version.version_tag,
             'isDeployed': True, 'deployedVersion': version.version_tag,
             'deployedAt': form.deployed_at, 'updatedAt': version.created_at,
             'questions': schema.get('questions', []), 'pages': schema.get('pages', []),
             'choiceLists': schema.get('choiceLists', {}),
+            'metadata': schema.get('metadata', []),
         })
 
     def put(self, request, pk):
@@ -423,12 +426,14 @@ class PublishedFormSchemaView(DocumentedAPIView):
         schema = request.data.get('schemaData') or request.data
         questions = schema.get('questions', form_asset.schema_data.get('questions', []))
         pages = schema.get('pages', form_asset.schema_data.get('pages', []))
+        metadata = schema.get('metadata', form_asset.schema_data.get('metadata', []))
 
         form_asset.schema_data = {
             'title': schema.get('title', form_asset.title),
             'questions': questions,
             'pages': pages,
             'choiceLists': schema.get('choiceLists', form_asset.schema_data.get('choiceLists', {})),
+            'metadata': metadata,
         }
         if 'title' in schema:
             form_asset.title = schema['title']
@@ -453,7 +458,8 @@ class PublishedFormSchemaView(DocumentedAPIView):
             'updatedAt': form_asset.updated_at,
             'questions': form_asset.schema_data.get('questions', []),
             'pages': form_asset.schema_data.get('pages', []),
-            'choiceLists': form_asset.schema_data.get('choiceLists', {})
+            'choiceLists': form_asset.schema_data.get('choiceLists', {}),
+            'metadata': form_asset.schema_data.get('metadata', []),
         })
 
 # Preserve the draft endpoint's update handler while the published endpoint remains read-only.
@@ -523,7 +529,8 @@ class FormDeployView(DocumentedAPIView):
             'deployedAt': form_asset.deployed_at,
             'updatedAt': form_asset.updated_at,
             'questions': form_asset.schema_data.get('questions', []),
-            'pages': form_asset.schema_data.get('pages', [])
+            'pages': form_asset.schema_data.get('pages', []),
+            'metadata': form_asset.schema_data.get('metadata', [])
         })
 
 class FormVersionListView(DocumentedAPIView):
@@ -571,6 +578,8 @@ class XlsformImportView(DocumentedAPIView):
 
             new_questions = parsed.get('questions', [])
             new_choices = parsed.get('choiceLists', {})
+            new_metadata = parsed.get('metadata', [])
+            current_metadata = list(current_schema.get('metadata', []))
 
             if mode == 'append':
                 base_order = len(current_questions) + 1
@@ -578,9 +587,14 @@ class XlsformImportView(DocumentedAPIView):
                     q['order'] = base_order + idx
                 current_questions.extend(new_questions)
                 current_choices.update(new_choices)
+                existing_meta_names = {m.get('name') for m in current_metadata if isinstance(m, dict)}
+                for m in new_metadata:
+                    if isinstance(m, dict) and m.get('name') not in existing_meta_names:
+                        current_metadata.append(m)
             else:
                 current_questions = new_questions
                 current_choices = new_choices
+                current_metadata = new_metadata
                 if parsed.get('surveyTitle') and parsed['surveyTitle'] not in ('Nhập từ XLSForm', 'Nhập từ CSV XLSForm', 'Nhập từ JSON'):
                     form_asset.title = parsed['surveyTitle']
 
@@ -588,7 +602,8 @@ class XlsformImportView(DocumentedAPIView):
                 **current_schema,
                 'title': form_asset.title,
                 'questions': current_questions,
-                'choiceLists': current_choices
+                'choiceLists': current_choices,
+                'metadata': current_metadata,
             }
             form_asset.save()
 

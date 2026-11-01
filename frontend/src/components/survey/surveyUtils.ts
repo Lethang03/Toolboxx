@@ -249,12 +249,23 @@ if (typeof window !== 'undefined') {
  * - If schema is flat, intelligently chunks questions into 3-5 balanced steps without
  *   ever hardcoding any question names, field names, or specific survey IDs.
  */
+const METADATA_TYPES = new Set([
+  'start', 'end', 'today', 'deviceid', 'imei', 'phonenumber',
+  'username', 'email', 'simserial', 'subscriberid', 'audit'
+]);
+
 export function partitionQuestionsIntoSections(questions: Question[]): SurveySection[] {
   if (!questions || questions.length === 0) {
     return [];
   }
+  const cleanQuestions = questions.filter(
+    q => !METADATA_TYPES.has(q.type) && !(q.type === 'text' && METADATA_TYPES.has(q.name))
+  );
+  if (cleanQuestions.length === 0) {
+    return [];
+  }
 
-  const hasExplicitGroups = questions.some(q => q.type === 'begin_group' || q.type === 'begin_repeat');
+  const hasExplicitGroups = cleanQuestions.some(q => q.type === 'begin_group' || q.type === 'begin_repeat');
 
   if (hasExplicitGroups) {
     const sections: SurveySection[] = [];
@@ -264,7 +275,7 @@ export function partitionQuestionsIntoSections(questions: Question[]): SurveySec
       questions: [],
     };
 
-    for (const q of questions) {
+    for (const q of cleanQuestions) {
       if (q.type === 'begin_group') {
         if (currentSection.questions.length > 0) {
           sections.push(currentSection);
@@ -301,13 +312,13 @@ export function partitionQuestionsIntoSections(questions: Question[]): SurveySec
   }
 
   // Check if this is the standard household survey schema (15 questions)
-  const qNames = questions.map(q => q.name);
+  const qNames = cleanQuestions.map(q => q.name);
   if (qNames.includes('has_farming') && qNames.includes('farming_area') && qNames.includes('household_head')) {
-    const step1Questions = questions.filter(q => ['surveyor_name', 'survey_date', 'household_head', 'head_gender', 'head_age'].includes(q.name));
-    const step2Questions = questions.filter(q => ['phone_number', 'gps_location'].includes(q.name));
-    const step3Questions = questions.filter(q => ['has_farming', 'farming_area', 'crops_cultivated', 'has_irrigation', 'water_source_main'].includes(q.name));
-    const step4Questions = questions.filter(q => ['household_photo', 'interview_audio', 'household_members_count', 'survey_end_time', 'notes', 'household_barcode'].includes(q.name));
-    const step5Questions = questions.filter(q => ['consent_ack', 'completion_status'].includes(q.name));
+    const step1Questions = cleanQuestions.filter(q => ['surveyor_name', 'survey_date', 'household_head', 'head_gender', 'head_age'].includes(q.name));
+    const step2Questions = cleanQuestions.filter(q => ['phone_number', 'gps_location'].includes(q.name));
+    const step3Questions = cleanQuestions.filter(q => ['has_farming', 'farming_area', 'crops_cultivated', 'has_irrigation', 'water_source_main'].includes(q.name));
+    const step4Questions = cleanQuestions.filter(q => ['household_photo', 'interview_audio', 'household_members_count', 'survey_end_time', 'notes', 'household_barcode'].includes(q.name));
+    const step5Questions = cleanQuestions.filter(q => ['consent_ack', 'completion_status'].includes(q.name));
 
     return [
       {
@@ -344,26 +355,26 @@ export function partitionQuestionsIntoSections(questions: Question[]): SurveySec
   }
 
   // If flat schema with <= 12 questions (e.g. short to medium forms), render on single clean view
-  if (questions.length <= 12) {
+  if (cleanQuestions.length <= 12) {
     return [
       {
         id: 'sec-main',
         title: 'Nội dung Phiếu Khảo sát',
         description: 'Vui lòng hoàn thành các thông tin điều tra bên dưới',
-        questions,
+        questions: cleanQuestions,
       }
     ];
   }
 
   // Dynamic step partitioning for arbitrary flat schemas:
   // Determine optimal step count (between 2 and 5 steps, max ~4-5 questions per step)
-  const targetStepCount = Math.min(5, Math.max(2, Math.ceil(questions.length / 4.5)));
-  const chunkSize = Math.ceil(questions.length / targetStepCount);
+  const targetStepCount = Math.min(5, Math.max(2, Math.ceil(cleanQuestions.length / 4.5)));
+  const chunkSize = Math.ceil(cleanQuestions.length / targetStepCount);
   const sections: SurveySection[] = [];
 
   for (let i = 0; i < targetStepCount; i++) {
     const startIdx = i * chunkSize;
-    const chunkQuestions = questions.slice(startIdx, startIdx + chunkSize);
+    const chunkQuestions = cleanQuestions.slice(startIdx, startIdx + chunkSize);
     if (chunkQuestions.length > 0) {
       // Derive dynamic title from the first question in the chunk
       const firstQ = chunkQuestions[0];

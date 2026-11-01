@@ -165,6 +165,13 @@ export interface FormVersionSnapshot {
   schemaSnapshot?: FormSchema;
 }
 
+export interface FormMetadataField {
+  name: string;
+  type: string;
+  dataType: string;
+  label?: string;
+}
+
 export interface FormSchema {
   id: string;
   projectId: string;
@@ -174,6 +181,8 @@ export interface FormSchema {
   languages: string[];
   questions: Question[];
   choiceLists: Record<string, ChoiceOption[]>;
+  metadata?: FormMetadataField[];
+  pages?: any[];
   deployedAt?: string;
   updatedAt: string;
   versionHistory?: FormVersionSnapshot[];
@@ -427,6 +436,7 @@ export interface XlsformImportResult {
   choiceListCount: number;
   questions: Question[];
   choiceLists: Record<string, ChoiceOption[]>;
+  metadata?: FormMetadataField[];
   warnings: string[];
   errors: string[];
 }

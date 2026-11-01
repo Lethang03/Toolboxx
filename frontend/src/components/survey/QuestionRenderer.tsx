@@ -24,6 +24,11 @@ interface QuestionRendererProps {
   allAnswers?: Record<string, any>;
 }
 
+const METADATA_TYPES = new Set([
+  'start', 'end', 'today', 'deviceid', 'imei', 'phonenumber',
+  'username', 'email', 'simserial', 'subscriberid', 'audit'
+]);
+
 export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   question,
   choiceOptions = [],
@@ -37,6 +42,9 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
   disabled = false,
   allAnswers = {},
 }) => {
+  if (METADATA_TYPES.has(question.type) || (question.type === 'text' && METADATA_TYPES.has(question.name))) {
+    return null;
+  }
   const [imagePreview, setImagePreview] = useState<string | null>(
     typeof value === 'string' && value.startsWith('data:image') ? value : null
   );

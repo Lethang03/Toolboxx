@@ -118,6 +118,23 @@ class SubmissionListCreateView(views.APIView):
                             status=status.HTTP_409_CONFLICT)
         answers = request.data.get('data', {})
         location = request.data.get('location')
+        metadata_payload = request.data.get('metadata') or {}
+        if isinstance(metadata_payload, dict):
+            metadata_payload = dict(metadata_payload)
+        else:
+            metadata_payload = {}
+
+        if isinstance(answers, dict):
+            answers = dict(answers)
+            for meta_key in ('start', 'end', 'today', 'deviceid', 'imei', 'phonenumber', 'username', 'email', 'simserial', 'subscriberid', 'audit'):
+                if meta_key in answers and meta_key not in metadata_payload:
+                    metadata_payload[meta_key] = answers[meta_key]
+            for k, v in metadata_payload.items():
+                if k not in answers:
+                    answers[k] = v
+        else:
+            answers = {}
+
         validate_answers(version.schema_snapshot, answers)
         validate_location(location)
         key = request.headers.get('Idempotency-Key') or request.data.get('idempotencyKey')
@@ -155,7 +172,7 @@ class SubmissionListCreateView(views.APIView):
                 submission_uuid=parsed_uuid, idempotency_key=key, request_hash=digest,
                 organization=project.organization, project=project, form_asset=form,
                 form_version=version, submitted_by=user, answers=answers,
-                location=location, metadata=request.data.get('metadata', {})
+                location=location, metadata=metadata_payload
             )
         except IntegrityError:
             if user:
