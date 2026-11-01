@@ -1,0 +1,10 @@
+{
+  "driver_available": true,
+  "driver_details": "psycopg (v3) 3.3.6",
+  "models_audited_count": 21,
+  "json_field_models": 10,
+  "uuid_field_models": 1,
+  "dumpdata_verified": true,
+  "records_verified": 1899,
+  "live_postgres_connected": false
+}

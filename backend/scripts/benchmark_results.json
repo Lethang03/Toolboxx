@@ -1,0 +1,358 @@
+[
+  {
+    "name": "Health Check (Lightweight API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/health/",
+    "concurrency": 5,
+    "total_requests": 25,
+    "successful_requests": 25,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.17,
+    "requests_per_second": 146.77,
+    "latencies_ms": {
+      "min": 10.5,
+      "avg": 31.68,
+      "p50_median": 16.92,
+      "p95": 98.9,
+      "p99": 101.16,
+      "max": 101.16
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Health Check (Lightweight API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/health/",
+    "concurrency": 10,
+    "total_requests": 50,
+    "successful_requests": 50,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.179,
+    "requests_per_second": 279.98,
+    "latencies_ms": {
+      "min": 10.03,
+      "avg": 32.83,
+      "p50_median": 34.89,
+      "p95": 43.71,
+      "p99": 48.64,
+      "max": 48.64
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Health Check (Lightweight API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/health/",
+    "concurrency": 25,
+    "total_requests": 75,
+    "successful_requests": 45,
+    "failed_requests": 30,
+    "error_rate_pct": 40.0,
+    "wall_time_seconds": 0.699,
+    "requests_per_second": 107.32,
+    "latencies_ms": {
+      "min": 10.63,
+      "avg": 134.66,
+      "p50_median": 50.25,
+      "p95": 535.4,
+      "p99": 540.62,
+      "max": 540.62
+    },
+    "sample_errors": [
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests"
+    ]
+  },
+  {
+    "name": "Health Check (Lightweight API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/health/",
+    "concurrency": 50,
+    "total_requests": 100,
+    "successful_requests": 0,
+    "failed_requests": 100,
+    "error_rate_pct": 100.0,
+    "wall_time_seconds": 1.098,
+    "requests_per_second": 91.09,
+    "latencies_ms": {
+      "min": 5.77,
+      "avg": 309.56,
+      "p50_median": 35.86,
+      "p95": 1045.62,
+      "p99": 1055.64,
+      "max": 1055.64
+    },
+    "sample_errors": [
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests",
+      "HTTP Error 429: Too Many Requests"
+    ]
+  },
+  {
+    "name": "Billing Plans (Read-Heavy Cacheable API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/billing/plans/",
+    "concurrency": 5,
+    "total_requests": 25,
+    "successful_requests": 25,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.272,
+    "requests_per_second": 91.79,
+    "latencies_ms": {
+      "min": 27.72,
+      "avg": 52.54,
+      "p50_median": 51.79,
+      "p95": 72.41,
+      "p99": 75.57,
+      "max": 75.57
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Billing Plans (Read-Heavy Cacheable API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/billing/plans/",
+    "concurrency": 10,
+    "total_requests": 50,
+    "successful_requests": 50,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.585,
+    "requests_per_second": 85.51,
+    "latencies_ms": {
+      "min": 68.54,
+      "avg": 112.09,
+      "p50_median": 114.69,
+      "p95": 137.74,
+      "p99": 158.44,
+      "max": 158.44
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Billing Plans (Read-Heavy Cacheable API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/billing/plans/",
+    "concurrency": 25,
+    "total_requests": 75,
+    "successful_requests": 75,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 1.059,
+    "requests_per_second": 70.79,
+    "latencies_ms": {
+      "min": 72.87,
+      "avg": 251.95,
+      "p50_median": 171.3,
+      "p95": 735.61,
+      "p99": 1024.29,
+      "max": 1024.29
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Billing Plans (Read-Heavy Cacheable API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/billing/plans/",
+    "concurrency": 50,
+    "total_requests": 100,
+    "successful_requests": 100,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 1.573,
+    "requests_per_second": 63.57,
+    "latencies_ms": {
+      "min": 96.0,
+      "avg": 507.99,
+      "p50_median": 262.68,
+      "p95": 1193.98,
+      "p99": 1542.73,
+      "max": 1542.73
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Projects List (Database ORM API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/projects/",
+    "concurrency": 5,
+    "total_requests": 25,
+    "successful_requests": 25,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.211,
+    "requests_per_second": 118.54,
+    "latencies_ms": {
+      "min": 29.96,
+      "avg": 39.83,
+      "p50_median": 36.95,
+      "p95": 58.96,
+      "p99": 62.36,
+      "max": 62.36
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Projects List (Database ORM API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/projects/",
+    "concurrency": 10,
+    "total_requests": 50,
+    "successful_requests": 50,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.415,
+    "requests_per_second": 120.4,
+    "latencies_ms": {
+      "min": 31.2,
+      "avg": 79.33,
+      "p50_median": 81.49,
+      "p95": 103.18,
+      "p99": 126.41,
+      "max": 126.41
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Projects List (Database ORM API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/projects/",
+    "concurrency": 25,
+    "total_requests": 75,
+    "successful_requests": 75,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 0.665,
+    "requests_per_second": 112.75,
+    "latencies_ms": {
+      "min": 32.48,
+      "avg": 194.85,
+      "p50_median": 118.27,
+      "p95": 644.81,
+      "p99": 650.83,
+      "max": 650.83
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Projects List (Database ORM API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/projects/",
+    "concurrency": 50,
+    "total_requests": 100,
+    "successful_requests": 100,
+    "failed_requests": 0,
+    "error_rate_pct": 0.0,
+    "wall_time_seconds": 1.585,
+    "requests_per_second": 63.09,
+    "latencies_ms": {
+      "min": 36.48,
+      "avg": 394.91,
+      "p50_median": 143.38,
+      "p95": 1103.38,
+      "p99": 1550.61,
+      "max": 1550.61
+    },
+    "sample_errors": []
+  },
+  {
+    "name": "Audit Logs (Administrative Aggregation API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/audit/logs/",
+    "concurrency": 5,
+    "total_requests": 25,
+    "successful_requests": 0,
+    "failed_requests": 25,
+    "error_rate_pct": 100.0,
+    "wall_time_seconds": 0.303,
+    "requests_per_second": 82.46,
+    "latencies_ms": {
+      "min": 25.5,
+      "avg": 56.6,
+      "p50_median": 57.97,
+      "p95": 71.94,
+      "p99": 72.91,
+      "max": 72.91
+    },
+    "sample_errors": [
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found"
+    ]
+  },
+  {
+    "name": "Audit Logs (Administrative Aggregation API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/audit/logs/",
+    "concurrency": 10,
+    "total_requests": 50,
+    "successful_requests": 0,
+    "failed_requests": 50,
+    "error_rate_pct": 100.0,
+    "wall_time_seconds": 0.538,
+    "requests_per_second": 92.91,
+    "latencies_ms": {
+      "min": 23.88,
+      "avg": 98.91,
+      "p50_median": 103.63,
+      "p95": 116.43,
+      "p99": 120.73,
+      "max": 120.73
+    },
+    "sample_errors": [
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found"
+    ]
+  },
+  {
+    "name": "Audit Logs (Administrative Aggregation API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/audit/logs/",
+    "concurrency": 25,
+    "total_requests": 75,
+    "successful_requests": 0,
+    "failed_requests": 75,
+    "error_rate_pct": 100.0,
+    "wall_time_seconds": 1.096,
+    "requests_per_second": 68.45,
+    "latencies_ms": {
+      "min": 22.77,
+      "avg": 244.16,
+      "p50_median": 120.98,
+      "p95": 1053.78,
+      "p99": 1074.17,
+      "max": 1074.17
+    },
+    "sample_errors": [
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found"
+    ]
+  },
+  {
+    "name": "Audit Logs (Administrative Aggregation API)",
+    "endpoint": "http://127.0.0.1:8000/api/v1/audit/logs/",
+    "concurrency": 50,
+    "total_requests": 100,
+    "successful_requests": 0,
+    "failed_requests": 100,
+    "error_rate_pct": 100.0,
+    "wall_time_seconds": 1.7,
+    "requests_per_second": 58.81,
+    "latencies_ms": {
+      "min": 40.73,
+      "avg": 588.26,
+      "p50_median": 166.56,
+      "p95": 1567.7,
+      "p99": 1618.03,
+      "max": 1618.03
+    },
+    "sample_errors": [
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found",
+      "HTTP Error 404: Not Found"
+    ]
+  }
+]

@@ -50,7 +50,7 @@ services:
       - static_data:/app/static
     ports:
       - "8000:8000"
-    command: python manage.py runserver 0.0.0.0:8000
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4 --timeout 120
 
   munashi-worker:
     build:
@@ -85,9 +85,24 @@ services:
       - ../backend:/app
     command: celery -A config beat --loglevel=info
 
+  munashi-frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: munashi-frontend
+    restart: unless-stopped
+    depends_on:
+      - munashi-backend
+    ports:
+      - "80:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
 volumes:
   postgres_data:
   redis_data:
   media_data:
   static_data:
-
