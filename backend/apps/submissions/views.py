@@ -145,6 +145,11 @@ class SubmissionListCreateView(views.APIView):
                                 status=status.HTTP_409_CONFLICT)
             return Response(SubmissionSerializer(existing, context={'request': request}).data)
 
+        from apps.billing.quotas import check_quota
+        allowed, quota_detail = check_quota(project.organization, 'submissions', delta=1)
+        if not allowed:
+            return Response(quota_detail, status=status.HTTP_402_PAYMENT_REQUIRED)
+
         try:
             submission = Submission.objects.create(
                 submission_uuid=parsed_uuid, idempotency_key=key, request_hash=digest,
@@ -350,6 +355,11 @@ class AttachmentUploadView(views.APIView):
             return Response({'error': 'File content type is not allowed or does not match.'},
                             status=status.HTTP_400_BAD_REQUEST)
         digest = hashlib.sha256(content).hexdigest()
+        from apps.billing.quotas import check_quota
+        allowed, quota_detail = check_quota(submission.organization, 'storage', delta=upload.size)
+        if not allowed:
+            return Response(quota_detail, status=status.HTTP_402_PAYMENT_REQUIRED)
+
         attachment, created = SubmissionAttachment.objects.get_or_create(
             submission=submission, sha256=digest, question_name=question_name,
             defaults={'file': upload, 'original_name': upload.name, 'file_type': kind,

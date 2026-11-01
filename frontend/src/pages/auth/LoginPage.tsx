@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Lock, Mail, ShieldCheck, ArrowRight, UserCheck } from 'lucide-react';
+import { Lock, Mail, ShieldCheck, ArrowRight, UserCheck, Globe, Building } from 'lucide-react';
 import { Button } from '../../components/ui';
+import { ssoService } from '../../services';
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('admin@munashi.org');
@@ -11,10 +12,44 @@ export const LoginPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [mfaModal, setMfaModal] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [ssoModal, setSsoModal] = useState(false);
+  const [ssoDomain, setSsoDomain] = useState('munashi.org');
+  const [isSsoLoading, setIsSsoLoading] = useState(false);
 
   const { login, verifyMfa } = useAuth();
   const { success, error } = useToast();
   const navigate = useNavigate();
+
+  const handleSsoSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSsoLoading(true);
+    try {
+      const res = await ssoService.initiateSso(ssoDomain);
+      if (res.authorization_url) {
+        const cbRes = await ssoService.callbackSso({
+          state: res.state,
+          code: 'auth-code-mock',
+          mock_claims: {
+            iss: 'https://idp.munashi.org',
+            email: `enterprise.analyst@${ssoDomain}`,
+            name: 'Enterprise SSO Analyst',
+            nonce: res.nonce,
+            exp: Math.floor(Date.now() / 1000) + 3600
+          }
+        });
+        if (cbRes.token) {
+          localStorage.setItem('auth_token', cbRes.token);
+          success('Đăng nhập SSO thành công!', `Chào mừng ${cbRes.user?.full_name || 'thành viên tổ chức'}`);
+          navigate('/dashboard');
+        }
+      }
+    } catch (err: any) {
+      error('Lỗi SSO', err?.response?.data?.detail || 'Không thể khởi tạo đăng nhập SSO cho tên miền này');
+    } finally {
+      setIsSsoLoading(false);
+      setSsoModal(false);
+    }
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,8 +172,9 @@ export const LoginPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 space-y-2">
                 <Button
+                  id="btn-login-submit"
                   type="submit"
                   variant="primary"
                   className="w-full"
@@ -146,6 +182,26 @@ export const LoginPage: React.FC = () => {
                   rightIcon={<ArrowRight className="w-4 h-4" />}
                 >
                   Đăng nhập hệ thống
+                </Button>
+
+                <div className="relative my-3">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-slate-200" />
+                  </div>
+                  <div className="relative flex justify-center text-xs">
+                    <span className="bg-white px-2 text-slate-400 font-medium">Hoặc</span>
+                  </div>
+                </div>
+
+                <Button
+                  id="btn-sso-login"
+                  type="button"
+                  variant="outline"
+                  className="w-full text-xs font-semibold text-slate-700 hover:text-indigo-600 hover:border-indigo-300"
+                  leftIcon={<Globe className="w-4 h-4 text-indigo-600" />}
+                  onClick={() => setSsoModal(true)}
+                >
+                  Đăng nhập qua SSO Doanh nghiệp
                 </Button>
               </div>
             </form>
@@ -206,6 +262,46 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {ssoModal && (
+        <div id="modal-sso-login" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+              <div className="p-2 bg-indigo-50 rounded-xl text-indigo-600">
+                <Globe className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Đăng nhập Doanh nghiệp (SSO / OIDC)</h3>
+                <p className="text-xs text-slate-500">Nhập tên miền email tổ chức để chuyển hướng IdP</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSsoSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Tên miền Tổ chức (Domain)</label>
+                <input
+                  id="input-sso-domain"
+                  type="text"
+                  value={ssoDomain}
+                  onChange={(e) => setSsoDomain(e.target.value)}
+                  placeholder="munashi.org"
+                  className="w-full text-xs font-mono border border-slate-300 rounded-lg px-3 py-2"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setSsoModal(false)}>
+                  Hủy bỏ
+                </Button>
+                <Button id="btn-submit-sso-redirect" type="submit" variant="primary" size="sm" isLoading={isSsoLoading}>
+                  Tiếp tục với SSO
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

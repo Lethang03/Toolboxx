@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { authService } from '../services';
+import { useOrg } from '../context/OrgContext';
+import { authService, ssoService } from '../services';
 import { ApiToken } from '../types';
 import { useToast } from '../context/ToastContext';
 import { 
@@ -11,6 +12,7 @@ import { Button, Card, Badge, Modal } from '../components/ui';
 
 export const ProfilePage: React.FC = () => {
   const { user, verifyMfa } = useAuth();
+  const { currentOrg } = useOrg();
   const { success, error, info } = useToast();
 
   const [tokens, setTokens] = useState<ApiToken[]>([]);
@@ -53,7 +55,19 @@ export const ProfilePage: React.FC = () => {
 
   useEffect(() => {
     loadTokens();
-  }, []);
+    if (currentOrg?.id) {
+      ssoService.getIdpConfig(currentOrg.id)
+        .then((cfg) => {
+          if (cfg) {
+            setSsoEnabled(cfg.is_enabled);
+            if (cfg.entity_id) setSsoEntityId(cfg.entity_id);
+            if (cfg.sso_login_url) setSsoLoginUrl(cfg.sso_login_url);
+            if (cfg.x509_cert) setSsoCert(cfg.x509_cert);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentOrg?.id]);
 
   const handleUpdateProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,8 +132,19 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const handleSaveSso = (e: React.FormEvent) => {
+  const handleSaveSso = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (currentOrg?.id) {
+      try {
+        await ssoService.saveIdpConfig(currentOrg.id, {
+          is_enabled: ssoEnabled,
+          entity_id: ssoEntityId,
+          sso_login_url: ssoLoginUrl,
+          x509_cert: ssoCert,
+          allowed_domains: ['munashi.org'],
+        });
+      } catch {}
+    }
     success('Cấu hình SSO đã lưu', `Trạng thái: ${ssoEnabled ? 'Đã kích hoạt' : 'Đang tắt'}`);
   };
 

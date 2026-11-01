@@ -113,9 +113,10 @@ export interface IWebhookService {
 }
 
 export interface IAiService {
-  getJobs(): Promise<AiProcessingJob[]>;
-  transcribeAudio(submissionId: string, attachmentId: string): Promise<AiProcessingJob>;
-  reviewAiJob(jobId: string, accepted: boolean): Promise<void>;
+  getJobs(projectId?: string): Promise<AiProcessingJob[]>;
+  transcribeAudio(submissionId?: string, attachmentId?: string, projectId?: string): Promise<AiProcessingJob>;
+  translateText?(text: string, sourceLang?: string, targetLang?: string, projectId?: string): Promise<{ translated_text: string; job?: any }>;
+  reviewAiJob(jobId: string, accepted: boolean, feedback?: string, targetField?: string, projectId?: string): Promise<any>;
 }
 
 export interface IAuditService {

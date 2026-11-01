@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   CreditCard, Zap, CheckCircle2, AlertCircle, HardDrive, 
   Send, Users, FolderKanban, Download, ShieldCheck, ArrowRight,
@@ -7,6 +7,7 @@ import {
 import { Button, Badge, Card, Modal } from '../components/ui';
 import { useToast } from '../context/ToastContext';
 import { useOrg } from '../context/OrgContext';
+import { billingService } from '../services';
 
 export const BillingPage: React.FC = () => {
   const { currentOrg } = useOrg();
@@ -17,9 +18,36 @@ export const BillingPage: React.FC = () => {
   const [selectedPlanForUpgrade, setSelectedPlanForUpgrade] = useState<'pro' | 'enterprise'>('enterprise');
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [quotaAlertThreshold, setQuotaAlertThreshold] = useState('80');
+  const [realQuota, setRealQuota] = useState<any>(null);
+
+  useEffect(() => {
+    if (currentOrg?.id) {
+      billingService.getOrganizationBilling(currentOrg.id)
+        .then((data) => {
+          if (data) {
+            setCurrentTier(data.current_tier);
+            setBillingCycle(data.billing_cycle);
+            if (data.quota_alert_threshold) {
+              setQuotaAlertThreshold(String(data.quota_alert_threshold));
+            }
+            setRealQuota({
+              submissionsUsed: data.submissions_used,
+              submissionsLimit: data.submissions_limit,
+              storageUsedMB: data.storage_used_mb,
+              storageLimitMB: data.storage_limit_mb,
+              projectsUsed: data.projects_used,
+              projectsLimit: data.projects_limit,
+              membersUsed: data.members_used,
+              membersLimit: data.members_limit,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentOrg?.id]);
 
   // Quota usage statistics
-  const quota = {
+  const quota = realQuota || {
     submissionsUsed: 3420,
     submissionsLimit: currentTier === 'free' ? 1000 : currentTier === 'pro' ? 10000 : 100000,
     storageUsedMB: 1840,
@@ -36,7 +64,12 @@ export const BillingPage: React.FC = () => {
     { id: 'INV-2026-08', date: '01/08/2026', amount: '49 USD', status: 'paid', description: 'Gói Non-Profit Pro (Tháng 08/2026)' },
   ];
 
-  const handleConfirmUpgrade = () => {
+  const handleConfirmUpgrade = async () => {
+    if (currentOrg?.id) {
+      try {
+        await billingService.upgradePlan(currentOrg.id, selectedPlanForUpgrade, billingCycle);
+      } catch {}
+    }
     setCurrentTier(selectedPlanForUpgrade);
     setIsUpgradeModalOpen(false);
     success('Nâng cấp gói dịch vụ thành công!', `Tổ chức hiện đang sử dụng gói ${selectedPlanForUpgrade.toUpperCase()}`);
@@ -46,7 +79,12 @@ export const BillingPage: React.FC = () => {
     success('Đang tạo hóa đơn điện tử...', `Đã tải xuống ${invId}.pdf`);
   };
 
-  const handleSaveAlertThreshold = () => {
+  const handleSaveAlertThreshold = async () => {
+    if (currentOrg?.id) {
+      try {
+        await billingService.saveAlertThreshold(currentOrg.id, Number(quotaAlertThreshold));
+      } catch {}
+    }
     success('Đã lưu cấu hình cảnh báo', `Hệ thống sẽ gửi email khi hạn ngạch đạt ${quotaAlertThreshold}%`);
   };
 

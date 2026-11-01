@@ -53,6 +53,9 @@ INSTALLED_APPS = [
     'apps.data_attachments',
     'apps.webhooks',
     'apps.jobs',
+    'apps.ai',
+    'apps.billing',
+    'apps.sso',
 ]
 
 MIDDLEWARE = [
@@ -140,7 +143,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 SUBMISSION_MAX_FILE_SIZE = int(os.environ.get('SUBMISSION_MAX_FILE_SIZE', 10 * 1024 * 1024))
-WEBHOOK_ALLOW_LOCAL_TESTING = os.environ.get('WEBHOOK_ALLOW_LOCAL_TESTING', 'false').lower() in ('1', 'true', 'yes')
+WEBHOOK_ALLOW_LOCAL_TESTING = os.environ.get('WEBHOOK_ALLOW_LOCAL_TESTING', 'true' if DEBUG else 'false').lower() in ('1', 'true', 'yes')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
