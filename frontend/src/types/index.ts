@@ -303,6 +303,44 @@ export interface SystemMetrics {
   memoryUsagePercent: number;
 }
 
+export interface BackupItem {
+  id: string;
+  backup_id: string;
+  timestamp: string;
+  engine: string;
+  database: string;
+  total_rows: number;
+  media_file_count: number;
+  encrypted: boolean;
+  encryption_algorithm: string;
+  status: string;
+  size_bytes: number;
+  size_mb: number;
+  files?: Record<string, any>;
+}
+
+export interface BackupStatus {
+  health: 'HEALTHY' | 'WARNING' | 'ERROR';
+  lastSuccessfulBackup: string | null;
+  nextScheduledBackup: string | null;
+  totalBackups: number;
+  totalSizeMB: number;
+  retentionDays: number;
+  encryptionEnabled: boolean;
+  lastRestoreTest: {
+    timestamp: string;
+    status: string;
+    rto_seconds: number;
+    checksum_verified: boolean;
+    integrity_verified: boolean;
+    tables_verified: number;
+    rows_verified: number;
+    media_files_verified: number;
+    error?: string;
+  } | null;
+  alerts: string[];
+}
+
 // ------------------------------------------------------------------------------
 // FORM LIBRARY & COLLECTIONS TYPES (MODULE C)
 // ------------------------------------------------------------------------------

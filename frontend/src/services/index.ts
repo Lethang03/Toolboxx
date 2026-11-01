@@ -13,7 +13,7 @@ import {
   realAuthService, realOrgService, realAuditService,
   realProjectService, realFormService, realSubmissionService,
   realAttachmentService, realWebhookService, realAdminService,
-  realReportService, realAiService, billingService, ssoService
+  realReportService, realAiService, realMapService, billingService, ssoService
 } from './api';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -32,7 +32,7 @@ export const reportService = USE_MOCK ? mockReportService : realReportService;
 export const aiService = USE_MOCK ? mockAiService : realAiService;
 export { billingService, ssoService };
 export const libraryService = mockLibraryService;
-export const mapService = mockMapService;
+export const mapService = USE_MOCK ? mockMapService : realMapService;
 
 export * from './types';
 export * from './api';

@@ -103,6 +103,17 @@ async function run() {
   const project = prjRes.body;
   console.log(`Project created: ${project.id} - ${project.title}\n`);
 
+  // Create initial AI transcription job for testing UI via real API
+  const aiJobRes = await api(`/projects/${project.id}/ai/transcribe/`, token, {
+    method: 'POST',
+    body: JSON.stringify({
+      submission_id: 'sub-2',
+      attachment_id: 'att-2',
+      language: 'vi'
+    })
+  });
+  assert(aiJobRes.status === 201 || aiJobRes.status === 200, 'Initial test AI transcription job created in DB');
+
   // STEP 2: Playwright UI Testing
   console.log('--- Step 2: Browser E2E Automation (Playwright) ---');
   const browser = await chromium.launch({ headless: true });

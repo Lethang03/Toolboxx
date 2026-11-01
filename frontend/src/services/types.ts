@@ -2,6 +2,7 @@ import {
   User, Organization, Project, FormSchema, Question, Submission, 
   ValidationStatus, WebhookConfig, WebhookDelivery, AiProcessingJob, 
   AuditLog, SystemMetrics, ApiToken, ProjectCollaborator,
+  BackupItem, BackupStatus,
   LibraryQuestionBlock, LibraryTemplate, LibraryCollection,
   DynamicDataAttachment, StaticMediaAttachment, XlsformImportResult,
   MapProvider, MapLayer, MapBounds, GisMetrics, OwnershipTransferRecord
@@ -126,6 +127,11 @@ export interface IAuditService {
 
 export interface IAdminService {
   getSystemMetrics(): Promise<SystemMetrics>;
+  runHealthCheck(): Promise<any>;
+  getBackups(): Promise<BackupItem[]>;
+  getBackupStatus(): Promise<BackupStatus>;
+  triggerBackup(encrypt?: boolean, retentionDays?: number): Promise<{ success: boolean; backup: BackupItem }>;
+  runRestoreVerify(backupId?: string): Promise<{ success: boolean; restore_test: any }>;
 }
 
 export interface ILibraryService {

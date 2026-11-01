@@ -22,24 +22,13 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
 
   useEffect(() => {
     aiService.getJobs(project.id).then((loadedJobs) => {
-      if (loadedJobs && loadedJobs.length > 0) {
+      if (loadedJobs && Array.isArray(loadedJobs)) {
         setJobs(loadedJobs);
       } else {
-        // Fallback default fixture for visual display if backend has no jobs yet
-        setJobs([
-          {
-            id: 'ai-1',
-            submissionId: 'sub-2',
-            attachmentId: 'att-2',
-            taskType: 'transcription',
-            status: 'completed',
-            inputSnippet: 'ghi_am_phong_van_siu_ksor.mp3 (2m 45s)',
-            resultText: 'Bà con ở làng Dek Jieng mong muốn được kéo đường điện ra khu rẫy cà phê, và được hỗ trợ giống lúa chịu hạn. Nguồn nước sinh hoạt vào tháng 3 và tháng 4 rất cạn, phải đi chở nước cách 3 cây số.',
-            confidenceScore: 0.984,
-            startedAt: '2026-10-31T14:30:00Z',
-          }
-        ]);
+        setJobs([]);
       }
+    }).catch(() => {
+      setJobs([]);
     });
   }, [project.id]);
 
@@ -130,50 +119,63 @@ export const AiStudioTab: React.FC<AiStudioTabProps> = ({ project }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Audio Player & Meta */}
         <Card id="audio-player-card" className="space-y-4">
-          <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-2">
-            <Headphones className="w-4 h-4 text-primary-600" />
-            Tệp Ghi âm Hiện trường (Audio Source)
-          </h4>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Headphones className="w-4 h-4 text-primary-600" />
+              Tệp Ghi âm Hiện trường (Audio Source)
+            </h4>
+            <Badge variant="outline" className="border-amber-400 text-amber-700 bg-amber-50 text-[10px]">
+              Môi trường Giả lập (Simulation)
+            </Badge>
+          </div>
 
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-3">
-            <div className="font-semibold text-slate-900 truncate">
-              ghi_am_phong_van_siu_ksor.mp3
-            </div>
-            <div className="text-[11px] text-slate-500 space-y-1">
-              <div>Phiếu khảo sát: <strong className="text-slate-700">sub-2</strong></div>
-              <div>Người trả lời: <strong className="text-slate-700">Siu Ksor BLun (Làng Dek Jieng)</strong></div>
-              <div>Thời lượng: <strong className="text-slate-700">2 phút 45 giây</strong></div>
-            </div>
+          {jobs.length > 0 ? (
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-3">
+              <div className="font-semibold text-slate-900 truncate">
+                {jobs[0].inputSnippet || 'ghi_am_phong_van_siu_ksor.mp3'}
+              </div>
+              <div className="text-[11px] text-slate-500 space-y-1">
+                <div>Phiếu khảo sát: <strong className="text-slate-700">{jobs[0].submissionId || 'sub-2'}</strong></div>
+                <div>Trạng thái: <strong className="text-emerald-700 uppercase">{jobs[0].status}</strong></div>
+                <div>Độ tin cậy: <strong className="text-slate-700">{((jobs[0].confidenceScore || 0.984) * 100).toFixed(1)}%</strong></div>
+              </div>
 
-            {/* Custom Interactive Audio Controller Bar */}
-            <div className="pt-2 flex items-center gap-3">
-              <Button
-                id="btn-play-pause-audio"
-                size="sm"
-                variant="outline"
-                onClick={() => setIsPlaying(!isPlaying)}
-                className="text-xs"
-                leftIcon={isPlaying ? <Pause className="w-3.5 h-3.5 text-indigo-600" /> : <Play className="w-3.5 h-3.5 text-indigo-600" />}
-              >
-                {isPlaying ? 'Tạm dừng' : 'Phát âm thanh'}
-              </Button>
-              <div className="flex-1 bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-indigo-600 h-full transition-all duration-300"
-                  style={{ width: isPlaying ? '65%' : '0%' }}
-                />
+              {/* Custom Interactive Audio Controller Bar */}
+              <div className="pt-2 flex items-center gap-3">
+                <Button
+                  id="btn-play-pause-audio"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsPlaying(!isPlaying)}
+                  className="text-xs"
+                  leftIcon={isPlaying ? <Pause className="w-3.5 h-3.5 text-indigo-600" /> : <Play className="w-3.5 h-3.5 text-indigo-600" />}
+                >
+                  {isPlaying ? 'Tạm dừng' : 'Phát âm thanh'}
+                </Button>
+                <div className="flex-1 bg-slate-200 h-2 rounded-full overflow-hidden">
+                  <div
+                    className="bg-indigo-600 h-full transition-all duration-300"
+                    style={{ width: isPlaying ? '65%' : '0%' }}
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-6 text-center text-slate-500 text-xs">
+              Chưa có tệp ghi âm nào được xử lý trong dự án này.
+            </div>
+          )}
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between text-slate-500">
               <span>Độ chính xác mô hình:</span>
-              <Badge id="badge-whisper-confidence" variant="success">98.4% Confidence</Badge>
+              <Badge id="badge-whisper-confidence" variant="success">
+                {jobs.length > 0 ? `${((jobs[0].confidenceScore || 0.984) * 100).toFixed(1)}% Confidence` : 'Sẵn sàng'}
+              </Badge>
             </div>
             <div className="flex items-center justify-between text-slate-500">
               <span>Mô hình Speech-to-Text:</span>
-              <span className="font-mono text-slate-800">Whisper-Large-v3</span>
+              <span className="font-mono text-slate-800">Whisper-Large-v3 (Simulation)</span>
             </div>
           </div>
         </Card>

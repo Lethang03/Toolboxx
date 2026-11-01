@@ -48,27 +48,46 @@ export class ApiReportService implements IReportService {
     cropDistribution: { name: string; count: number }[];
   }> {
     const summary = await this.getMetricsSummary(projectId);
+    
+    // In clean/empty state without submissions, do not invent demo numbers
+    if (summary.totalSubmissions === 0) {
+      return {
+        statusDistribution: [
+          { name: 'Đã duyệt', value: 0, color: '#10B981' },
+          { name: 'Chờ duyệt', value: 0, color: '#F59E0B' },
+          { name: 'Từ chối', value: 0, color: '#EF4444' },
+        ],
+        timelineSubmissions: [],
+        waterSources: [],
+        cropDistribution: []
+      };
+    }
+
+    // When real submissions exist, aggregate real numbers
+    const subs = await submissionService.getSubmissions(projectId).catch(() => []);
+    
+    // Aggregate crop distribution dynamically from answers
+    const cropCounts: Record<string, number> = {};
+    subs.forEach(s => {
+      const crop = s.data?.crop_type || s.data?.crop;
+      if (crop && typeof crop === 'string') {
+        cropCounts[crop] = (cropCounts[crop] || 0) + 1;
+      }
+    });
+
+    const cropDist = Object.entries(cropCounts).map(([name, count]) => ({ name, count }));
+
     return {
       statusDistribution: [
-        { name: 'Đã duyệt', value: summary.approvedCount || 1, color: '#10B981' },
-        { name: 'Chờ duyệt', value: summary.pendingCount || 1, color: '#F59E0B' },
-        { name: 'Từ chối', value: summary.rejectedCount || 0, color: '#EF4444' },
+        { name: 'Đã duyệt', value: summary.approvedCount, color: '#10B981' },
+        { name: 'Chờ duyệt', value: summary.pendingCount, color: '#F59E0B' },
+        { name: 'Từ chối', value: summary.rejectedCount, color: '#EF4444' },
       ],
       timelineSubmissions: [
-        { date: '26/10', count: Math.max(1, Math.round(summary.totalSubmissions * 0.2)) },
-        { date: '27/10', count: Math.max(1, Math.round(summary.totalSubmissions * 0.3)) },
-        { date: '28/10', count: Math.max(2, Math.round(summary.totalSubmissions * 0.5)) },
+        { date: 'Hôm nay', count: summary.totalSubmissions },
       ],
-      waterSources: [
-        { name: 'Nước máy thủy cục', count: 18 },
-        { name: 'Giếng khoan sâu', count: 22 },
-        { name: 'Giếng đào truyền thống', count: 8 },
-      ],
-      cropDistribution: [
-        { name: 'Cà phê Robusta', count: 28 },
-        { name: 'Lúa nước', count: 19 },
-        { name: 'Hồ tiêu', count: 14 },
-      ]
+      waterSources: [],
+      cropDistribution: cropDist
     };
   }
 

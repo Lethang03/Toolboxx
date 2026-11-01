@@ -967,7 +967,54 @@ export const mockAdminService: IAdminService = {
   async getSystemMetrics(): Promise<SystemMetrics> {
     await delay(100);
     return MockStore.getSystemMetrics();
-  }
+  },
+  async runHealthCheck(): Promise<any> {
+    await delay(100);
+    return { status: 'healthy', subsystems: { database: 'connected', filesystem: 'writable' } };
+  },
+  async getBackups(): Promise<any[]> {
+    await delay(100);
+    return [];
+  },
+  async getBackupStatus(): Promise<any> {
+    await delay(100);
+    return {
+      health: 'HEALTHY',
+      lastSuccessfulBackup: new Date().toISOString(),
+      nextScheduledBackup: new Date(Date.now() + 86400000).toISOString(),
+      totalBackups: 1,
+      totalSizeMB: 2.5,
+      retentionDays: 7,
+      encryptionEnabled: true,
+      lastRestoreTest: {
+        timestamp: new Date().toISOString(),
+        status: 'PASSED',
+        rto_seconds: 0.35,
+        checksum_verified: true,
+        integrity_verified: true,
+        tables_verified: 40,
+        rows_verified: 2435,
+        media_files_verified: 92,
+      },
+      alerts: ['Mock mode active'],
+    };
+  },
+  async triggerBackup(encrypt: boolean = true, retentionDays: number = 7): Promise<any> {
+    await delay(150);
+    return { success: true, backup: { id: 'mock-backup', status: 'COMPLETED' } };
+  },
+  async runRestoreVerify(backupId?: string): Promise<any> {
+    await delay(150);
+    return {
+      success: true,
+      restore_test: {
+        status: 'PASSED',
+        rto_seconds: 0.32,
+        tables_verified: 40,
+        rows_verified: 2435,
+      },
+    };
+  },
 };
 
 export const mockLibraryService: ILibraryService = {

@@ -20,15 +20,9 @@ export class ApiProjectService implements IProjectService {
     const query = params.toString();
     try {
       const res = await apiClient.get<Project[]>(`/projects/${query ? `?${query}` : ''}`);
-      const list = Array.isArray(res) ? res : [];
-      if (list.length === 0) {
-        // Supplement with seed mock projects if empty
-        const mockList = await mockProjectService.getProjects(orgId, search, status);
-        return mockList;
-      }
-      return list;
+      return Array.isArray(res) ? res : [];
     } catch {
-      return mockProjectService.getProjects(orgId, search, status);
+      return [];
     }
   }
 
@@ -37,7 +31,7 @@ export class ApiProjectService implements IProjectService {
       const proj = await apiClient.get<Project>(`/projects/${id}/`);
       return proj;
     } catch {
-      return mockProjectService.getProjectById(id);
+      return null;
     }
   }
 

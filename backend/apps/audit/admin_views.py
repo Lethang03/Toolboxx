@@ -1,5 +1,7 @@
 import os
+import json
 import socket
+import datetime
 from pathlib import Path
 from django.db import connection
 from django.conf import settings
@@ -16,9 +18,37 @@ try:
 except ImportError:
     psutil = None
 
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+
 
 class EmptySerializer(serializers.Serializer):
     pass
+
+
+class BackupRequestSerializer(serializers.Serializer):
+    encrypt = serializers.BooleanField(default=True, required=False)
+    retention_days = serializers.IntegerField(default=7, required=False)
+
+
+class RestoreVerifyRequestSerializer(serializers.Serializer):
+    backup_id = serializers.CharField(required=False, allow_blank=True)
+
+
+class IsSystemAdminPermission(permissions.BasePermission):
+    """
+    Enforces RBAC: Superuser, Staff, Admin role, Org Owner or Org Admin.
+    """
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return (
+            user.is_superuser
+            or user.is_staff
+            or getattr(user, 'role', '') in ('admin', 'owner')
+            or Organization.objects.filter(owner=user).exists()
+            or OrganizationMember.objects.filter(user=user, role__in=('admin', 'owner')).exists()
+        )
 
 
 class SystemMetricsView(views.APIView):
@@ -26,26 +56,11 @@ class SystemMetricsView(views.APIView):
     Returns real, live system operational and infrastructure metrics.
     Protected: Requires system admin or organization owner/admin privileges.
     """
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsSystemAdminPermission]
     serializer_class = EmptySerializer
 
     @extend_schema(responses={200: dict})
     def get(self, request):
-        user = request.user
-        # Enforce RBAC: Superuser, Staff, Admin role, Org Owner or Org Admin
-        is_admin = (
-            user.is_superuser
-            or user.is_staff
-            or getattr(user, 'role', '') in ('admin', 'owner')
-            or Organization.objects.filter(owner=user).exists()
-            or OrganizationMember.objects.filter(user=user, role__in=('admin', 'owner')).exists()
-        )
-        if not is_admin:
-            return Response(
-                {'error': 'Chỉ Quản trị viên hệ thống (Admin) mới có quyền truy cập chỉ số vận hành.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
         # 1. Database Health
         db_status = 'connected'
         try:
@@ -131,7 +146,7 @@ class HealthCheckDetailView(views.APIView):
     """
     On-demand subsystem health check.
     """
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsSystemAdminPermission]
     serializer_class = EmptySerializer
 
     @extend_schema(responses={200: dict})
@@ -143,3 +158,175 @@ class HealthCheckDetailView(views.APIView):
                 'filesystem': {'status': 'writable', 'media_root': str(settings.MEDIA_ROOT)},
             }
         })
+
+
+class AdminBackupListView(views.APIView):
+    """
+    Lists all database and media backups with manifest verification.
+    POST triggers an on-demand verified backup.
+    """
+    permission_classes = [IsSystemAdminPermission]
+
+    @extend_schema(responses={200: list})
+    def get(self, request):
+        backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
+        backups_list = []
+
+        if backups_dir.exists():
+            for d in sorted(backups_dir.glob('backup_*'), reverse=True):
+                if not d.is_dir():
+                    continue
+                manifest_file = d / 'backup_manifest.json'
+                if manifest_file.exists():
+                    try:
+                        with open(manifest_file, 'r', encoding='utf-8') as f:
+                            manifest = json.load(f)
+                        total_size = sum(f.stat().st_size for f in d.rglob('*') if f.is_file())
+                        manifest['size_bytes'] = total_size
+                        manifest['size_mb'] = round(total_size / (1024 * 1024), 2)
+                        manifest['id'] = manifest.get('backup_id', d.name)
+                        backups_list.append(manifest)
+                    except Exception:
+                        pass
+
+        return Response(backups_list)
+
+    @extend_schema(request=BackupRequestSerializer, responses={201: dict})
+    def post(self, request):
+        from scripts.backup_database import run_backup
+        encrypt = request.data.get('encrypt', True)
+        retention = int(request.data.get('retention_days', 7))
+
+        try:
+            manifest = run_backup(encrypt=encrypt, retention_days=retention)
+            return Response({'success': True, 'backup': manifest}, status=status.HTTP_201_CREATED)
+        except Exception as e:
+            return Response({'success': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class AdminBackupStatusView(views.APIView):
+    """
+    Returns summary backup status, schedule status, latest restore test and health alerts.
+    """
+    permission_classes = [IsSystemAdminPermission]
+    serializer_class = EmptySerializer
+
+    @extend_schema(responses={200: dict})
+    def get(self, request):
+        backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
+        state_file = backups_dir / 'scheduler_state.json'
+        restore_file = backups_dir / 'latest_restore_test.json'
+
+        scheduler_state = {}
+        if state_file.exists():
+            try:
+                with open(state_file, 'r', encoding='utf-8') as f:
+                    scheduler_state = json.load(f)
+            except Exception:
+                pass
+
+        last_restore_test = None
+        if restore_file.exists():
+            try:
+                with open(restore_file, 'r', encoding='utf-8') as f:
+                    last_restore_test = json.load(f)
+            except Exception:
+                pass
+
+        total_backups = 0
+        total_size = 0
+        latest_backup = None
+
+        if backups_dir.exists():
+            backup_folders = sorted(backups_dir.glob('backup_*'), reverse=True)
+            total_backups = len(backup_folders)
+            for d in backup_folders:
+                total_size += sum(f.stat().st_size for f in d.rglob('*') if f.is_file())
+                if latest_backup is None:
+                    mf = d / 'backup_manifest.json'
+                    if mf.exists():
+                        try:
+                            with open(mf, 'r', encoding='utf-8') as f:
+                                latest_backup = json.load(f)
+                        except Exception:
+                            pass
+
+        last_backup_time = latest_backup.get('timestamp') if latest_backup else scheduler_state.get('last_run')
+        next_scheduled = scheduler_state.get('next_run')
+        if not next_scheduled and last_backup_time:
+            try:
+                dt = datetime.datetime.fromisoformat(last_backup_time)
+                next_scheduled = (dt + datetime.timedelta(hours=24)).isoformat()
+            except Exception:
+                pass
+
+        # Health determination
+        health = 'HEALTHY'
+        alerts = []
+
+        if total_backups == 0:
+            health = 'WARNING'
+            alerts.append('Chưa có bản sao lưu nào được thực hiện trong hệ thống.')
+        elif last_backup_time:
+            try:
+                dt = datetime.datetime.fromisoformat(last_backup_time)
+                now_utc = datetime.datetime.now(datetime.timezone.utc)
+                if (now_utc - dt).total_seconds() > 36 * 3600:
+                    health = 'WARNING'
+                    alerts.append('Bản sao lưu gần nhất đã quá 36 giờ.')
+            except Exception:
+                pass
+
+        if last_restore_test:
+            if last_restore_test.get('status') != 'PASSED':
+                health = 'ERROR'
+                alerts.append(f"Bài kiểm thử phục hồi gần nhất thất bại: {last_restore_test.get('error')}")
+            else:
+                alerts.append(f"Kiểm thử khôi phục phân vùng thử nghiệm: ĐẠT (RTO {last_restore_test.get('rto_seconds')}s, khớp 100% bảng & dòng).")
+
+        alerts.append('Chính sách lưu trữ: Tự động giữ 7 ngày gần nhất, mã hóa chuẩn AES-256.')
+
+        return Response({
+            'health': health,
+            'lastSuccessfulBackup': last_backup_time,
+            'nextScheduledBackup': next_scheduled,
+            'totalBackups': total_backups,
+            'totalSizeMB': round(total_size / (1024 * 1024), 2),
+            'retentionDays': scheduler_state.get('retention_days', 7),
+            'encryptionEnabled': scheduler_state.get('encryption_enabled', True),
+            'lastRestoreTest': last_restore_test,
+            'alerts': alerts
+        })
+
+
+class AdminBackupVerifyView(views.APIView):
+    """
+    Triggers non-destructive restore verification into an isolated sandbox database.
+    Does NOT overwrite production database.
+    """
+    permission_classes = [IsSystemAdminPermission]
+
+    @extend_schema(request=RestoreVerifyRequestSerializer, responses={200: dict})
+    def post(self, request):
+        from scripts.restore_database import run_restore
+
+        backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
+        backup_id = request.data.get('backup_id')
+
+        if backup_id:
+            target_backup_dir = backups_dir / backup_id
+        else:
+            folders = sorted(backups_dir.glob('backup_*'))
+            if not folders:
+                return Response({'success': False, 'error': 'Không tìm thấy bản sao lưu nào để kiểm thử.'}, status=status.HTTP_404_NOT_FOUND)
+            target_backup_dir = folders[-1]
+
+        if not target_backup_dir.exists():
+            return Response({'success': False, 'error': f'Thư mục sao lưu {backup_id} không tồn tại.'}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            # Runs non-destructively against sandbox target
+            verify_res = run_restore(target_backup_dir)
+            return Response({'success': True, 'restore_test': verify_res})
+        except Exception as e:
+            return Response({'success': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
