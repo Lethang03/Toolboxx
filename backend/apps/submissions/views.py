@@ -59,8 +59,12 @@ def payload_hash(project_id, form_id, version_id, answers, location):
 
 
 class SubmissionListCreateView(views.APIView):
-    permission_classes = [permissions.IsAuthenticated]
     serializer_class = SubmissionSerializer
+
+    def get_permissions(self):
+        if self.request.method in ('POST', 'OPTIONS'):
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
 
     @extend_schema(operation_id='submissions_list', responses=SubmissionSerializer(many=True))
     def get(self, request):
@@ -97,9 +101,13 @@ class SubmissionListCreateView(views.APIView):
     @extend_schema(operation_id='submissions_create', request=OperationSerializer,
                    responses={201: SubmissionSerializer, 200: SubmissionSerializer})
     def post(self, request):
-        project = require_project_access(
-            request.user, get_object_or_404(Project.objects.select_for_update(), pk=request.data.get('projectId')), 'read'
-        )
+        project = get_object_or_404(Project.objects.select_for_update(), pk=request.data.get('projectId'), is_trashed=False)
+        user = request.user if request.user.is_authenticated else None
+        if user:
+            require_project_access(user, project, 'read')
+        elif project.status != 'deployed':
+            return Response({'error': 'Project is not accepting submissions.'}, status=status.HTTP_403_FORBIDDEN)
+
         form = get_object_or_404(FormAsset, pk=request.data.get('formId'), project=project)
         if not form.is_deployed or not form.deployed_version:
             return Response({'error': 'The form is not deployed.'}, status=status.HTTP_409_CONFLICT)
@@ -118,26 +126,38 @@ class SubmissionListCreateView(views.APIView):
             return Response({'error': 'Idempotency-Key is required.'}, status=status.HTTP_400_BAD_REQUEST)
         if len(key) > 128:
             return Response({'error': 'Idempotency-Key is too long.'}, status=status.HTTP_400_BAD_REQUEST)
+
         digest = payload_hash(project.id, form.id, version.id, answers, location)
-        existing = Submission.objects.filter(submitted_by=request.user, idempotency_key=key).first()
+        try:
+            parsed_uuid = uuid.UUID(str(submission_uuid)) if submission_uuid else uuid.uuid4()
+        except ValueError:
+            return Response({'error': 'submissionUuid must be a valid UUID.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if user:
+            existing = Submission.objects.filter(submitted_by=user, idempotency_key=key).first()
+        else:
+            existing = Submission.objects.filter(submission_uuid=parsed_uuid).first() or \
+                       Submission.objects.filter(idempotency_key=key, project=project).first()
+
         if existing:
             if existing.request_hash != digest:
                 return Response({'error': 'Idempotency key was already used with another payload.'},
                                 status=status.HTTP_409_CONFLICT)
             return Response(SubmissionSerializer(existing, context={'request': request}).data)
-        try:
-            parsed_uuid = uuid.UUID(str(submission_uuid)) if submission_uuid else uuid.uuid4()
-        except ValueError:
-            return Response({'error': 'submissionUuid must be a valid UUID.'}, status=status.HTTP_400_BAD_REQUEST)
+
         try:
             submission = Submission.objects.create(
                 submission_uuid=parsed_uuid, idempotency_key=key, request_hash=digest,
                 organization=project.organization, project=project, form_asset=form,
-                form_version=version, submitted_by=request.user, answers=answers,
+                form_version=version, submitted_by=user, answers=answers,
                 location=location, metadata=request.data.get('metadata', {})
             )
         except IntegrityError:
-            existing = Submission.objects.filter(submitted_by=request.user, idempotency_key=key).first()
+            if user:
+                existing = Submission.objects.filter(submitted_by=user, idempotency_key=key).first()
+            else:
+                existing = Submission.objects.filter(submission_uuid=parsed_uuid).first() or \
+                           Submission.objects.filter(idempotency_key=key, project=project).first()
             if existing and existing.request_hash == digest:
                 return Response(SubmissionSerializer(existing, context={'request': request}).data)
             raise

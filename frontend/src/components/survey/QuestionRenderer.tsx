@@ -306,6 +306,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         {/* TEXT */}
         {question.type === 'text' && (
           <input
+            name={question.name}
             type="text"
             disabled={disabled}
             value={value || ''}
@@ -319,6 +320,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         {question.type === 'integer' && (
           <div className="relative">
             <input
+              name={question.name}
               type="number"
               step="1"
               inputMode="numeric"
@@ -335,6 +337,7 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         {question.type === 'decimal' && (
           <div className="relative">
             <input
+              name={question.name}
               type="number"
               step="any"
               inputMode="decimal"

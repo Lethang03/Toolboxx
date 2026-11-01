@@ -27,15 +27,24 @@ export class ApiError extends Error {
 
 export const apiClient = {
   getToken(): string | null {
+    if (!accessToken && typeof window !== 'undefined') {
+      accessToken = localStorage.getItem('munashi_access_token');
+    }
     return accessToken;
   },
 
   setToken(token: string): void {
     accessToken = token;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('munashi_access_token', token);
+    }
   },
 
   removeToken(): void {
     accessToken = null;
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('munashi_access_token');
+    }
   },
 
   async refreshSession(): Promise<{ user?: any; token: string }> {

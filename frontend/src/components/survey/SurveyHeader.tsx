@@ -1,5 +1,5 @@
 import React from 'react';
-import { Wifi, WifiOff, CloudCheck, Layers, FileText, RotateCcw, Save, CloudUpload } from 'lucide-react';
+import { Wifi, WifiOff, CloudCheck, Layers, FileText, RotateCcw, Save, CloudUpload, HardDriveDownload, Check } from 'lucide-react';
 import { Button } from '../ui';
 
 interface SurveyHeaderProps {
@@ -18,6 +18,8 @@ interface SurveyHeaderProps {
   onToggleOfflineMode?: () => void;
   offlineQueueCount?: number;
   onOpenOfflineQueue?: () => void;
+  isAvailableOffline?: boolean;
+  onMakeAvailableOffline?: () => void;
 }
 
 export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
@@ -36,6 +38,8 @@ export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
   onToggleOfflineMode,
   offlineQueueCount = 0,
   onOpenOfflineQueue,
+  isAvailableOffline = false,
+  onMakeAvailableOffline,
 }) => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
@@ -86,6 +90,33 @@ export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
               >
                 <CloudUpload className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
                 <span>{offlineQueueCount} chờ nộp</span>
+              </button>
+            )}
+
+            {/* Available Offline Download / Status Button */}
+            {onMakeAvailableOffline && (
+              <button
+                id="btn-available-offline"
+                type="button"
+                onClick={onMakeAvailableOffline}
+                className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border transition ${
+                  isAvailableOffline
+                    ? 'text-teal-700 bg-teal-50 border-teal-200'
+                    : 'text-slate-600 bg-slate-50 border-slate-200 hover:bg-slate-100'
+                }`}
+                title={isAvailableOffline ? 'Biểu mẫu đã được lưu trữ sẵn sàng ngoại tuyến' : 'Tải xuống biểu mẫu để điền khi không có mạng'}
+              >
+                {isAvailableOffline ? (
+                  <>
+                    <Check className="w-3 h-3 text-teal-600 flex-shrink-0" />
+                    <span className="hidden sm:inline">Sẵn sàng Offline</span>
+                  </>
+                ) : (
+                  <>
+                    <HardDriveDownload className="w-3 h-3 text-slate-500 flex-shrink-0" />
+                    <span className="hidden sm:inline">Tải Offline</span>
+                  </>
+                )}
               </button>
             )}
 

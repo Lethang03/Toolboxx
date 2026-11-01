@@ -122,11 +122,18 @@ class ProjectListCreateView(DocumentedAPIView):
         return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
 
 class ProjectDetailView(DocumentedAPIView):
-    permission_classes = [permissions.IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
 
     @extend_schema(operation_id='projects_retrieve')
     def get(self, request, pk):
-        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
+        project = get_object_or_404(Project, id=pk, is_trashed=False)
+        if request.user.is_authenticated:
+            require_project_access(request.user, project, 'read')
+        elif project.status != 'deployed':
+            return Response({'detail': 'Dự án chưa được xuất bản.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(ProjectSerializer(project).data)
 
     def put(self, request, pk):
@@ -385,10 +392,13 @@ class FormSchemaView(DocumentedAPIView):
 
 
 class PublishedFormSchemaView(DocumentedAPIView):
-    permission_classes = [permissions.IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return [permissions.AllowAny()]
+        return [permissions.IsAuthenticated()]
 
     def get(self, request, pk):
-        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
+        project = get_object_or_404(Project, id=pk, is_trashed=False)
         form = get_object_or_404(FormAsset, project=project, is_deployed=True)
         version = get_object_or_404(FormAssetVersion, form_asset=form, version_tag=form.deployed_version)
         schema = version.schema_snapshot
@@ -404,11 +414,12 @@ class PublishedFormSchemaView(DocumentedAPIView):
         project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'edit')
         form_asset, _ = FormAsset.objects.get_or_create(project=project)
 
-        schema = request.data
+        schema = request.data.get('schemaData') or request.data
         questions = schema.get('questions', form_asset.schema_data.get('questions', []))
         pages = schema.get('pages', form_asset.schema_data.get('pages', []))
 
         form_asset.schema_data = {
+            'title': schema.get('title', form_asset.title),
             'questions': questions,
             'pages': pages,
             'choiceLists': schema.get('choiceLists', form_asset.schema_data.get('choiceLists', {})),

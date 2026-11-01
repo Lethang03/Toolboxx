@@ -21,4 +21,6 @@ urlpatterns = [
     path('api/v1/projects/', include('apps.projects.urls')),
     path('api/v1/audit-logs/', include('apps.audit.urls')),
     path('api/v1/submissions/', include('apps.submissions.urls')),
+    path('api/v1/openrosa/', include('apps.openrosa.urls')),
+    path('api/v1/', include('apps.data_attachments.urls')),
 ]

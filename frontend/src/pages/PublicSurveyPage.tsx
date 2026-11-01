@@ -18,6 +18,7 @@ import { SurveyReviewScreen } from '../components/survey/SurveyReviewScreen';
 import { SurveySuccessScreen } from '../components/survey/SurveySuccessScreen';
 import { AlertCircle, RotateCcw, Sparkles, CloudUpload, CheckCircle2, Trash2, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { Button, Modal, Badge } from '../components/ui';
+import { offlineDb, syncEngine, OfflineSubmission, OfflineDraft } from '../services/offline';
 
 export const PublicSurveyPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -46,24 +47,39 @@ export const PublicSurveyPage: React.FC = () => {
   const [draftBanner, setDraftBanner] = useState<{ timestamp: number } | null>(null);
 
   // Field Data Collection: Offline Queue & Sync States
-  const [offlineQueue, setOfflineQueue] = useState<any[]>(() => {
-    try {
-      const raw = localStorage.getItem('munashi_offline_queue');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [offlineQueue, setOfflineQueue] = useState<OfflineSubmission[]>([]);
   const [isOfflineQueueModalOpen, setIsOfflineQueueModalOpen] = useState(false);
   const [isOfflineConfirmModalOpen, setIsOfflineConfirmModalOpen] = useState(false);
-  const [lastOfflineSubmission, setLastOfflineSubmission] = useState<any | null>(null);
+  const [lastOfflineSubmission, setLastOfflineSubmission] = useState<OfflineSubmission | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isAvailableOffline, setIsAvailableOffline] = useState(false);
 
   const draftKey = `munashi_survey_draft_${id || 'default'}`;
 
+  // Sync with IndexedDB offline queue and syncEngine events
+  useEffect(() => {
+    offlineDb.getAllSubmissions().then(items => {
+      setOfflineQueue(items);
+    });
+
+    const unsubscribe = syncEngine.subscribe(status => {
+      setIsSyncing(status.isSyncing);
+      offlineDb.getAllSubmissions().then(items => {
+        setOfflineQueue(items);
+      });
+    });
+
+    return () => unsubscribe();
+  }, []);
+
   // Network state listeners
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncEngine.checkReachability().then(reachable => {
+        if (reachable) syncEngine.syncNow();
+      });
+    };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -73,41 +89,79 @@ export const PublicSurveyPage: React.FC = () => {
     };
   }, []);
 
-  // Load project & schema
+  // Load project & schema (with offline fallback & cache check)
   useEffect(() => {
     if (!id) return;
-    projectService.getProjectById(id).then(setProject);
-    formService.getPublishedSchema(id).then((sc: FormSchema) => {
-      setSchema(sc);
 
-      const getDefaultPreFill = (qList: Question[]) => {
-        const defaults: Record<string, any> = {};
-        if (qList.some(q => q.name === 'survey_date')) {
-          defaults.survey_date = new Date().toISOString().split('T')[0];
-        }
-        if (qList.some(q => q.name === 'surveyor_name')) {
-          defaults.surveyor_name = 'Nguyễn Văn An (Điều tra viên)';
-        }
-        return defaults;
-      };
-
-      // Check if draft exists
-      try {
-        const savedDraft = localStorage.getItem(draftKey);
-        if (savedDraft) {
-          const parsed: SurveyDraftData = JSON.parse(savedDraft);
-          if (parsed && Object.keys(parsed.answers || {}).length > 0) {
-            setDraftBanner({ timestamp: parsed.timestamp });
-          } else {
-            setAnswers(getDefaultPreFill(sc.questions));
-          }
-        } else {
-          setAnswers(getDefaultPreFill(sc.questions));
-        }
-      } catch {
-        setAnswers(getDefaultPreFill(sc.questions));
+    // Check if form is cached offline
+    offlineDb.getCachedForm(id).then(cached => {
+      if (cached) {
+        setIsAvailableOffline(true);
       }
     });
+
+    projectService.getProjectById(id)
+      .then(setProject)
+      .catch(async () => {
+        const cached = await offlineDb.getCachedForm(id);
+        if (cached) {
+          setProject({
+            id: cached.projectId,
+            title: cached.projectTitle || 'Dự án (Ngoại tuyến)',
+            description: '',
+            status: 'active',
+            createdAt: '',
+            updatedAt: '',
+            submissionCount: 0,
+            organizationId: '',
+          } as any);
+        }
+      });
+
+    formService.getPublishedSchema(id)
+      .then(async (sc: FormSchema) => {
+        setSchema(sc);
+
+        const getDefaultPreFill = (qList: Question[]) => {
+          const defaults: Record<string, any> = {};
+          if (qList.some(q => q.name === 'survey_date')) {
+            defaults.survey_date = new Date().toISOString().split('T')[0];
+          }
+          if (qList.some(q => q.name === 'surveyor_name')) {
+            defaults.surveyor_name = 'Nguyễn Văn An (Điều tra viên)';
+          }
+          return defaults;
+        };
+
+        // Check if draft exists in IndexedDB first, then localStorage
+        try {
+          const idbDraft = await offlineDb.getDraft(id || 'default');
+          if (idbDraft && Object.keys(idbDraft.answers || {}).length > 0) {
+            setDraftBanner({ timestamp: idbDraft.timestamp });
+          } else {
+            const savedDraft = localStorage.getItem(draftKey);
+            if (savedDraft) {
+              const parsed: SurveyDraftData = JSON.parse(savedDraft);
+              if (parsed && Object.keys(parsed.answers || {}).length > 0) {
+                setDraftBanner({ timestamp: parsed.timestamp });
+              } else {
+                setAnswers(getDefaultPreFill(sc.questions));
+              }
+            } else {
+              setAnswers(getDefaultPreFill(sc.questions));
+            }
+          }
+        } catch {
+          setAnswers(getDefaultPreFill(sc.questions));
+        }
+      })
+      .catch(async () => {
+        // Offline fallback for schema
+        const cached = await offlineDb.getCachedForm(id);
+        if (cached && cached.schema) {
+          setSchema(cached.schema);
+        }
+      });
   }, [id, draftKey]);
 
   // Partition questions into logical sections
@@ -117,16 +171,33 @@ export const PublicSurveyPage: React.FC = () => {
   }, [schema]);
 
   // Handle draft restore
-  const handleRestoreDraft = () => {
+  const handleRestoreDraft = async () => {
     try {
-      const savedDraft = localStorage.getItem(draftKey);
-      if (savedDraft) {
-        const parsed: SurveyDraftData = JSON.parse(savedDraft);
-        setAnswers(parsed.answers || {});
-        if (parsed.location) setLocation(parsed.location);
-        if (typeof parsed.currentStepIndex === 'number') {
-          setCurrentStepIndex(parsed.currentStepIndex);
-          setMaxVisitedStep(Math.max(parsed.currentStepIndex, maxVisitedStep));
+      let answersToRestore: any = null;
+      let locationToRestore: any = null;
+      let stepToRestore: number | null = null;
+
+      const idbDraft = await offlineDb.getDraft(id || 'default');
+      if (idbDraft && idbDraft.answers) {
+        answersToRestore = idbDraft.answers;
+        locationToRestore = idbDraft.location;
+        stepToRestore = idbDraft.currentStepIndex ?? null;
+      } else {
+        const savedDraft = localStorage.getItem(draftKey);
+        if (savedDraft) {
+          const parsed: SurveyDraftData = JSON.parse(savedDraft);
+          answersToRestore = parsed.answers;
+          locationToRestore = parsed.location;
+          stepToRestore = parsed.currentStepIndex ?? null;
+        }
+      }
+
+      if (answersToRestore) {
+        setAnswers(answersToRestore);
+        if (locationToRestore) setLocation(locationToRestore);
+        if (typeof stepToRestore === 'number') {
+          setCurrentStepIndex(stepToRestore);
+          setMaxVisitedStep(Math.max(stepToRestore, maxVisitedStep));
         }
         setDraftBanner(null);
         success('Đã khôi phục dữ liệu bản nháp thành công');
@@ -136,7 +207,8 @@ export const PublicSurveyPage: React.FC = () => {
     }
   };
 
-  const handleDiscardDraft = () => {
+  const handleDiscardDraft = async () => {
+    if (id) await offlineDb.deleteDraft(id);
     localStorage.removeItem(draftKey);
     setDraftBanner(null);
     setAnswers({
@@ -146,18 +218,28 @@ export const PublicSurveyPage: React.FC = () => {
     info('Đã khởi tạo biểu mẫu mới');
   };
 
-  // Auto-save draft effect
+  // Auto-save draft effect (persisting to IndexedDB & localStorage)
   useEffect(() => {
     if (!id || Object.keys(answers).length === 0) return;
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       setIsSaving(true);
+      const timestamp = Date.now();
       const draftData: SurveyDraftData = {
         answers,
         location,
         currentStepIndex,
-        timestamp: Date.now(),
+        timestamp,
       };
       try {
+        await offlineDb.saveDraft({
+          id: id || 'default',
+          projectId: id || 'default',
+          formId: schema?.id || 'default',
+          answers,
+          location,
+          currentStepIndex,
+          timestamp,
+        });
         localStorage.setItem(draftKey, JSON.stringify(draftData));
         const now = new Date();
         setLastSavedTime(
@@ -171,27 +253,56 @@ export const PublicSurveyPage: React.FC = () => {
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [answers, location, currentStepIndex, id, draftKey]);
+  }, [answers, location, currentStepIndex, id, schema, draftKey]);
 
   // Manual save draft handler
-  const handleManualSaveDraft = () => {
+  const handleManualSaveDraft = async () => {
     setIsSaving(true);
+    const timestamp = Date.now();
     const draftData: SurveyDraftData = {
       answers,
       location,
       currentStepIndex,
-      timestamp: Date.now(),
+      timestamp,
     };
     try {
+      await offlineDb.saveDraft({
+        id: id || 'default',
+        projectId: id || 'default',
+        formId: schema?.id || 'default',
+        answers,
+        location,
+        currentStepIndex,
+        timestamp,
+      });
       localStorage.setItem(draftKey, JSON.stringify(draftData));
       const now = new Date();
       const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       setLastSavedTime(timeStr);
-      success('Đã lưu bản nháp an toàn', `Thời gian: ${timeStr}`);
+      success('Đã lưu bản nháp an toàn vào IndexedDB', `Thời gian: ${timeStr}`);
     } catch {
       error('Lỗi khi lưu bản nháp vào bộ nhớ');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleMakeAvailableOffline = async () => {
+    if (!project || !schema || !id) return;
+    try {
+      await offlineDb.saveCachedForm({
+        id,
+        projectId: id,
+        formId: schema.id,
+        version: schema.version,
+        schema,
+        projectTitle: project.title,
+        downloadedAt: Date.now(),
+      });
+      setIsAvailableOffline(true);
+      success('Đã lưu biểu mẫu ngoại tuyến thành công', 'Bạn có thể mở và thu thập số liệu ngay cả khi ngắt kết nối mạng');
+    } catch {
+      error('Không thể lưu trữ biểu mẫu ngoại tuyến');
     }
   };
 
@@ -393,25 +504,42 @@ export const PublicSurveyPage: React.FC = () => {
       return;
     }
 
-    // Offline mode: save to local queue
-    if (!isOnline) {
-      const offlineItem = {
-        id: 'offline-' + Date.now(),
-        submissionUuid: crypto.randomUUID(),
+    const submissionUuid = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+
+    // Check reachability if isOnline is true
+    let reachable = isOnline;
+    if (reachable) {
+      reachable = await syncEngine.checkReachability();
+    }
+
+    // Offline mode or server unreachable: save to IndexedDB local queue
+    if (!reachable) {
+      const offlineItem: OfflineSubmission = {
+        id: submissionUuid,
+        submissionUuid,
+        idempotencyKey: submissionUuid,
         projectId: id || 'proj-1',
         formId: schema?.id || 'form-proj-1',
         formVersion: schema?.version || 'v1.0.0',
-        submittedAt: new Date().toISOString(),
+        submittedAt: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
         data: { ...answers },
         location,
+        status: 'READY_TO_SEND',
+        retryCount: 0,
       };
-      const updatedQueue = [...offlineQueue, offlineItem];
-      setOfflineQueue(updatedQueue);
-      localStorage.setItem('munashi_offline_queue', JSON.stringify(updatedQueue));
+
+      await offlineDb.saveSubmission(offlineItem);
+      if (id) await offlineDb.deleteDraft(id);
       localStorage.removeItem(draftKey);
+
+      const updated = await offlineDb.getAllSubmissions();
+      setOfflineQueue(updated);
       setLastOfflineSubmission(offlineItem);
       setIsOfflineConfirmModalOpen(true);
-      info('Đã lưu bài khảo sát vào Hàng đợi Ngoại tuyến (Offline Queue)');
+      info('Đã lưu bài khảo sát vào Hàng đợi Ngoại tuyến (IndexedDB)');
       return;
     }
 
@@ -427,34 +555,51 @@ export const PublicSurveyPage: React.FC = () => {
       setIsSubmitting(false);
       setSubmittedUuid(sub.submissionUuid);
       setSubmittedAt(sub.submittedAt);
+      if (id) await offlineDb.deleteDraft(id);
       localStorage.removeItem(draftKey);
       submissionKeyRef.current = crypto.randomUUID();
       success('Gửi phiếu khảo sát thành công!', `Mã số phiếu: ${sub.submissionUuid}`);
-    } catch {
+    } catch (err: any) {
       setIsSubmitting(false);
-      error('Lỗi khi gửi phiếu, vui lòng thử lại');
+      // If network failed midway, save to offline queue as fallback
+      const offlineItem: OfflineSubmission = {
+        id: submissionUuid,
+        submissionUuid,
+        idempotencyKey: submissionUuid,
+        projectId: id || 'proj-1',
+        formId: schema?.id || 'form-proj-1',
+        formVersion: schema?.version || 'v1.0.0',
+        submittedAt: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        data: { ...answers },
+        location,
+        status: 'READY_TO_SEND',
+        retryCount: 0,
+        lastError: err?.message,
+      };
+      await offlineDb.saveSubmission(offlineItem);
+      const updated = await offlineDb.getAllSubmissions();
+      setOfflineQueue(updated);
+      setLastOfflineSubmission(offlineItem);
+      setIsOfflineConfirmModalOpen(true);
+      info('Máy chủ mất kết nối, đã bảo vệ phiếu vào Hàng đợi Ngoại tuyến');
     }
   };
 
   const handleSyncOfflineQueue = async () => {
-    if (offlineQueue.length === 0) return;
     setIsSyncing(true);
-    let count = 0;
     try {
-      for (const item of offlineQueue) {
-        await submissionService.createSubmission(
-          item.projectId,
-          item.formId,
-          item.data,
-          item.location,
-          item.submissionUuid
-        );
-        count++;
+      const result = await syncEngine.syncNow(true);
+      const updated = await offlineDb.getAllSubmissions();
+      setOfflineQueue(updated);
+      if (result.synced > 0) {
+        success('Đồng bộ thành công!', `Đã gửi ${result.synced} phiếu khảo sát ngoại tuyến lên máy chủ`);
+      } else if (result.failed > 0) {
+        error('Một số phiếu đồng bộ thất bại, vui lòng kiểm tra trạng thái từng phiếu');
+      } else {
+        info('Không có phiếu nào cần đồng bộ');
       }
-      setOfflineQueue([]);
-      localStorage.removeItem('munashi_offline_queue');
-      setIsOfflineQueueModalOpen(false);
-      success('Đồng bộ thành công!', `Đã gửi ${count} phiếu khảo sát ngoại tuyến lên máy chủ`);
     } catch {
       error('Lỗi khi đồng bộ dữ liệu ngoại tuyến');
     } finally {
@@ -462,9 +607,10 @@ export const PublicSurveyPage: React.FC = () => {
     }
   };
 
-  const handleClearOfflineQueue = () => {
-    setOfflineQueue([]);
+  const handleClearOfflineQueue = async () => {
+    await offlineDb.clearAllSubmissions();
     localStorage.removeItem('munashi_offline_queue');
+    setOfflineQueue([]);
     setIsOfflineQueueModalOpen(false);
     info('Đã xóa sạch hàng đợi ngoại tuyến');
   };
@@ -535,6 +681,8 @@ export const PublicSurveyPage: React.FC = () => {
           }}
           offlineQueueCount={offlineQueue.length}
           onOpenOfflineQueue={() => setIsOfflineQueueModalOpen(true)}
+          isAvailableOffline={isAvailableOffline}
+          onMakeAvailableOffline={handleMakeAvailableOffline}
         />
 
         {/* Draft Recovery Notification Banner */}
@@ -692,15 +840,15 @@ export const PublicSurveyPage: React.FC = () => {
         isOpen={isOfflineQueueModalOpen}
         onClose={() => setIsOfflineQueueModalOpen(false)}
         title="Hàng đợi Khảo sát Ngoại tuyến (Offline Queue)"
-        description="Danh sách các phiếu khảo sát được thu thập cục bộ trên thiết bị khi mất kết nối mạng"
+        description="Danh sách các phiếu khảo sát được thu thập cục bộ trên thiết bị và đồng bộ tự động"
       >
         <div className="space-y-4 text-xs">
           <div className="flex items-center justify-between bg-amber-50 p-3 rounded-xl border border-amber-200">
             <div className="flex items-center gap-2">
               <CloudUpload className="w-5 h-5 text-amber-600" />
               <div>
-                <span className="font-bold text-slate-800">Hiện có {offlineQueue.length} phiếu chờ nộp</span>
-                <p className="text-[11px] text-slate-500">Các phiếu được lưu an toàn trong trình duyệt (localStorage)</p>
+                <span className="font-bold text-slate-800">Hiện có {offlineQueue.length} phiếu trong hàng đợi</span>
+                <p className="text-[11px] text-slate-500">Các phiếu được lưu an toàn trong IndexedDB của trình duyệt</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5">
@@ -723,21 +871,62 @@ export const PublicSurveyPage: React.FC = () => {
             </div>
           ) : (
             <div className="max-h-60 overflow-y-auto space-y-2">
-              {offlineQueue.map((item, idx) => (
-                <div key={item.id || idx} className="p-3 bg-white rounded-lg border border-slate-200 flex items-center justify-between shadow-2xs">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-semibold text-slate-800">{item.submissionUuid}</span>
-                      <Badge variant="warning">Chờ đồng bộ</Badge>
+              {offlineQueue.map((item, idx) => {
+                const getStatusBadge = () => {
+                  switch (item.status) {
+                    case 'READY_TO_SEND':
+                      return <Badge variant="warning">Chờ đồng bộ</Badge>;
+                    case 'SYNCING':
+                      return <Badge variant="info">Đang gửi...</Badge>;
+                    case 'SERVER_CONFIRMED':
+                      return <Badge variant="success">Đã gửi máy chủ</Badge>;
+                    case 'FAILED_RETRYABLE':
+                      return <Badge variant="danger">{`Thử lại (${item.retryCount || 1})`}</Badge>;
+                    case 'BLOCKED':
+                      return <Badge variant="danger">Lỗi dữ liệu</Badge>;
+                    case 'REQUIRES_LOGIN':
+                      return <Badge variant="warning">Cần đăng nhập</Badge>;
+                    case 'CONFLICT':
+                      return <Badge variant="danger">Xung đột</Badge>;
+                    default:
+                      return <Badge variant="neutral">{item.status}</Badge>;
+                  }
+                };
+
+                return (
+                  <div key={item.id || idx} className="p-3 bg-white rounded-lg border border-slate-200 flex items-center justify-between shadow-2xs">
+                    <div className="min-w-0 pr-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono font-semibold text-slate-800 text-[11px]">{item.submissionUuid}</span>
+                        {getStatusBadge()}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                        <span>Chủ hộ: <strong>{item.data?.household_head || 'Chưa nhập'}</strong></span>
+                        <span>•</span>
+                        <span>Lưu lúc: {new Date(item.submittedAt).toLocaleTimeString('vi-VN')}</span>
+                      </div>
+                      {item.lastError && (
+                        <p className="text-[10px] text-rose-600 mt-0.5 truncate">{item.lastError}</p>
+                      )}
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-2">
-                      <span>Chủ hộ: <strong>{item.data?.household_head || 'Chưa nhập'}</strong></span>
-                      <span>•</span>
-                      <span>Lưu lúc: {new Date(item.submittedAt).toLocaleTimeString('vi-VN')}</span>
-                    </div>
+                    {item.status !== 'SERVER_CONFIRMED' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await syncEngine.syncSingle(item.id);
+                          const updated = await offlineDb.getAllSubmissions();
+                          setOfflineQueue(updated);
+                        }}
+                        disabled={isSyncing}
+                        className="p-1.5 text-slate-500 hover:text-primary-600 hover:bg-slate-50 rounded border border-slate-200 transition"
+                        title="Thử gửi lại phiếu này"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

@@ -49,6 +49,8 @@ INSTALLED_APPS = [
     'apps.audit',
     'apps.projects',
     'apps.submissions',
+    'apps.openrosa',
+    'apps.data_attachments',
 ]
 
 MIDDLEWARE = [
