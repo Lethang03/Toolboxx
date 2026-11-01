@@ -2191,3 +2191,153 @@ Toàn bộ các release blocker từ đợt kiểm thử Batch 07 đã được 
 - ✅ **100% AES-256 Backup & Restore**: Động cơ sao lưu và phục hồi độc lập, có mã hóa, kiểm định parity và RTO < 0.5s.
 - ✅ **100% Test Coverage**: Toàn bộ 73 bài kiểm thử unit/integration pytest và 105 bài kiểm thử Playwright E2E đều đạt 100% PASS.
 - ✅ **Giao diện Quản trị Hiện đại**: Tích hợp công cụ giám sát hạ tầng và điều khiển sao lưu dữ liệu toàn diện.
+# POST-AUDIT DEVELOPMENT — BATCH 08B
+## FINAL PRODUCTION HARDENING
+
+**Ngày kiểm tra:** 2026-11-01 (Asia/Saigon)  
+**Quyết định phát hành:** **NOT PRODUCTION READY — RELEASE BLOCKED**
+
+### 1. Git HEAD Before/After
+
+- Branch: `master`.
+- HEAD trước Batch 08B: `a3e0675ce6f920a88e7346b4fcdf961012d5552b`.
+- Commit triển khai Batch 08B: `4e8c3b4cd68af5041d27b8c99330c8597581948c` (`feat(batch-08b): harden production backup and release gates`).
+- Hai thay đổi chưa commit lúc bắt đầu chỉ là newline cuối tệp trong `backend/scripts/scheduler_backup.py` và `scripts/scheduler.ps1`; không reset repository và không xóa database, media hay backup hiện hữu.
+
+### 2. Runtime Version Verification
+
+- Runtime thật: Python `3.14.7`, Django `6.1.2`, DRF `3.18.3`, Celery `5.6.3`, redis-py `8.1.0`, psycopg `3.3.6`, cryptography `50.0.2`.
+- `.python-version` và `backend/Dockerfile` cùng chọn Python 3.14; `requirements.txt` pin Django 6.1.2. Không thay đổi phiên bản tùy tiện.
+- Ma trận chính thức Django 6.1 hỗ trợ Python 3.12–3.14 (và 3.15 từ Django 6.1.3); tổ hợp Python 3.14.7/Django 6.1.2 hiện tại tương thích. Migration check không phát hiện drift.
+- Dependency inventory đã được lấy bằng `pip freeze`; Docker image chưa thể build vì Linux Engine không chạy.
+
+### 3. PostgreSQL/PostGIS Evidence
+
+- Docker CLI `29.7.2`, context `desktop-linux`; daemon trả lỗi không tìm thấy `dockerDesktopLinuxEngine` named pipe.
+- Host không tìm thấy `pg_dump`, `pg_restore` hoặc `psql` trong `PATH`.
+- Không có Linux staging được cung cấp/ủy quyền và không kích hoạt tài nguyên trả phí.
+- Migrations, schema/constraint, concurrency, GeoJSON, restart và persistence trên PostgreSQL/PostGIS thật: **BLOCKED / NOT TESTED**.
+- Không dùng kết quả SQLite để tuyên bố PostgreSQL PASS.
+
+### 4. Redis/Celery Evidence
+
+- TCP `127.0.0.1:6379`: kết nối thất bại; Docker daemon không khả dụng.
+- Worker, Beat, enqueue/execution, retry, worker restart và job recovery trên daemon thật: **BLOCKED / NOT TESTED**.
+- Production không còn tự chuyển sang eager: `CELERY_TASK_ALWAYS_EAGER` mặc định `false` khi `DEBUG=False`; eager chỉ bật mặc định trong development hoặc khi cấu hình rõ `CELERY_ALWAYS_EAGER=True`.
+- Các test eager hiện có chỉ được phân loại backend test, không phải worker runtime test.
+
+### 5. Backup Encryption Audit
+
+- Đã loại bỏ Fernet và mọi nhãn sai “AES-256 Fernet”. Implementation mới là mã hóa xác thực dạng luồng `AES-256-GCM`, nonce 96-bit ngẫu nhiên, tag xác thực 128-bit, xử lý chunk 1 MiB.
+- Database và media recovery set đều được mã hóa; manifest lưu SHA-256 ciphertext, raw database SHA-256, media checksum theo từng tệp và key identifier không bí mật.
+- Không nạp toàn bộ backup vào RAM. Fernet cũ dùng AES-128-CBC + HMAC-SHA256 và yêu cầu toàn bộ message trong RAM, nên không phù hợp backup lớn.
+- Restore xác minh ciphertext checksum, GCM authentication tag, raw database checksum, row/table parity, media count và từng media checksum.
+
+### 6. Encryption Key Lifecycle
+
+- Không còn tự sinh khóa tạm thời, không derive từ Django `SECRET_KEY`, không log hoặc commit khóa.
+- Cấu hình bằng `BACKUP_ENCRYPTION_KEYS` (active key đứng đầu, các khóa cũ theo sau) hoặc `BACKUP_ENCRYPTION_KEY_FILE` do secret manager/OS ACL quản lý.
+- Rotation test: thêm active key mới nhưng giữ old key đã giải mã thành công backup cũ (`KEY_ROTATION_DECRYPT_PASS`, old key id `d31230de2b5eaa97`).
+- Chính sách: giữ retired keys ít nhất đến khi toàn bộ backup dùng khóa đó hết retention; mất tất cả key tương ứng đồng nghĩa backup không thể phục hồi.
+
+### 7. PostgreSQL Backup/Restore
+
+- Code path vẫn dùng custom-format `pg_dump`; production recovery bắt buộc cần `pg_restore` và database đích độc lập.
+- Chuỗi PostgreSQL test DB → dump → encrypt → verify → restore database khác → Django/API/data parity: **BLOCKED / NOT TESTED**, vì không có PostgreSQL daemon và client binaries.
+- Không ghi PostgreSQL Restore PASS.
+
+### 8. Media Recovery
+
+- SQLite recovery-set test thật: 97 media files được archive, mã hóa AES-256-GCM, giải mã, restore và đối chiếu count/checksum thành công.
+- Database/media cùng key id; mismatch bị từ chối. Tar extraction dùng safe data filter.
+- Kết quả mới nhất: `media_files_verified=97`, status `PASSED`.
+
+### 9. Backup Scheduler Runtime
+
+- Standalone scheduler run-once thật đã tạo encrypted backup `backup_20261101_085541`, 2,548 rows/40 tables và 95 media files; state/history cập nhật thành công.
+- Đã thêm exclusive lock file để chặn hai lịch chạy đồng thời và exit code khác 0 khi backup thất bại.
+- Windows Task Scheduler query cho task `Munashi Toolbox Backup` trả “The system cannot find the file specified”: task chưa đăng ký.
+- Service-account permission, unattended environment/key loading, missed-schedule alert, notification channel và persistence sau reboot: **BLOCKED / NOT TESTED**. Do đó scheduler production dài hạn chưa PASS.
+
+### 10. Offsite Backup
+
+- Đã bổ sung backend S3-compatible, explicit opt-in, upload từng artifact và `HEAD` size verification; dependency `boto3` được khai báo. Recovery set được mã hóa trước khi upload.
+- `BACKUP_OFFSITE_ENABLED`, bucket và endpoint/credentials đều chưa được cấu hình trên host; không kích hoạt cloud trả phí.
+- Versioning/Object Lock/immutability và recovery từ object offsite thật: **OFFSITE RUNTIME = BLOCKED / NOT TESTED**.
+
+### 11. Demo Data Isolation
+
+- Real API E2E Batch 08B tạo user sạch: thấy 0 project, 0 submission và 0 AI jobs giả; không có auto-seed khi database trống.
+- Mock fixtures trong source không được coi là production records. SQLite development hiện hữu không bị xóa.
+- E2E tạo một project cô lập cho test; đây là test data có định danh, không phải fallback được tự chèn.
+
+### 12. Production Database Initialization
+
+- `manage.py check`: PASS; `makemigrations --check --dry-run`: “No changes detected”.
+- Khởi tạo PostgreSQL production mới hoàn toàn bằng migrations: **BLOCKED / NOT TESTED** do runtime PostgreSQL không có.
+- Không chạy cleanup/xóa records thật; không xóa SQLite development.
+
+### 13. Admin Backup Security
+
+- Chỉ user đồng thời `is_superuser=True` và `is_staff=True` được truy cập ba endpoint quản lý/verify backup. Organization admin/owner không còn quyền system backup.
+- Production từ chối `encrypt=false`; retention bị chặn ngoài `[7, 3650]` ngày; backup id traversal bị từ chối.
+- Create/verify ghi immutable `AuditEvent`; HTTP verify chỉ restore vào sandbox, không overwrite production.
+- Focused security regression: org admin nhận 403 trên list/status/verify; superuser list PASS; production unencrypted request 400; invalid retention 400.
+- Rate-limit chuyên biệt cho on-demand backup chưa được bổ sung; exclusive scheduler lock không thay thế API throttle. Đây là finding còn lại mức **MEDIUM** trước public exposure.
+
+### 14. RTO/RPO Results
+
+- Latest local SQLite sandbox restore: `0.992s`, gồm decrypt database, integrity check, parity và media restore/checksum; 40 tables, 2,560 rows, 97 media files.
+- Con số này **không phải full-system RTO** và không bao gồm PostgreSQL restore, service startup, traffic cutover hoặc offsite download.
+- Full production RTO: **NOT MEASURED / BLOCKED**. RPO production: **NOT ESTABLISHED** vì scheduled task chưa đăng ký và offsite runtime chưa nghiệm thu.
+
+### 15. Full Regression
+
+| Gate | Kết quả |
+|---|---|
+| Django check | PASS |
+| Migration drift | PASS — no changes detected |
+| Backend pytest | PASS — 77/77, 3 warnings, 114.31s |
+| Code coverage | 77% statements (`4328`, missed `1001`); không gọi là 100% coverage |
+| OpenAPI validation | PASS — 0 errors, 3 warnings |
+| Frontend TypeScript/Vite build | PASS — 2,123 modules; bundle-size warning |
+| Frontend lint | PASS exit code; warnings tồn tại |
+| Real Batch 08B API/browser E2E | PASS — 38/38 assertions |
+| Encrypted SQLite backup/restore | PASS — AES-256-GCM, 40 tables, 2,560 rows, 97 media |
+| Key rotation compatibility | PASS |
+| PostgreSQL/PostGIS runtime | BLOCKED |
+| Redis/Celery runtime | BLOCKED |
+| Registered scheduler/reboot | BLOCKED |
+| Offsite runtime/recovery | BLOCKED |
+| Regression Batch 01–08 represented by backend suite | PASS — 77 tests |
+
+### 16. Security Findings
+
+- **Resolved HIGH:** organization admin could access system-wide backup endpoints.
+- **Resolved HIGH:** production defaulted silently to Celery eager.
+- **Resolved HIGH:** encryption key was derived from mutable Django `SECRET_KEY` and Fernet was mislabeled AES-256.
+- **Resolved HIGH:** media remained plaintext while database alone was encrypted.
+- **Resolved MEDIUM:** uncontrolled retention values and backup-id path traversal.
+- **Resolved MEDIUM:** missing backup create/verify audit events.
+- **Open MEDIUM:** backup POST needs deployment-layer or endpoint-specific rate limit/concurrency guard for HTTP callers.
+- **Open MEDIUM:** production secrets, Task Scheduler identity/ACL, alert channel and offsite IAM/Object Lock require environment acceptance.
+- **Open LOW:** OpenAPI has 3 warnings; frontend lint/build retain warnings and main JS chunk is about 2.04 MB (gzip about 546 KB).
+
+### 17. Remaining Blockers
+
+1. Start/authorize Docker Linux Engine or provide approved Linux staging.
+2. Complete PostgreSQL 16/PostGIS migration, API/concurrency/GPS persistence and cross-database restore drill.
+3. Complete Redis/Celery worker + Beat enqueue/retry/restart/recovery drill with eager disabled.
+4. Register Windows Task Scheduler/cron under the intended service account; verify key/env access, failure alert, missed schedule and reboot persistence.
+5. Supply approved S3-compatible credentials; validate checksum, IAM, retention/versioning/Object Lock and offsite recovery.
+6. Measure full-system RTO and establish evidence-backed RPO.
+7. Add API-specific backup trigger throttling before exposing admin endpoint beyond a trusted operations network.
+
+### 18. Final Release Decision
+
+**RELEASE BLOCKED — NOT PRODUCTION READY.** Batch 08B materially hardens source and proves local encrypted SQLite recovery plus real browser/API behavior. Mandatory PostgreSQL/PostGIS, Redis/Celery, registered scheduler, offsite recovery and full RTO/RPO evidence are absent; no “100%”, “enterprise-grade” or production-ready claim is made.
+
+### 19. Git Commit
+
+- Implementation commit: `4e8c3b4cd68af5041d27b8c99330c8597581948c`.
+- This chapter is the only Batch 08B Markdown report update; no additional report file was created.
