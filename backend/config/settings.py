@@ -106,7 +106,8 @@ if POSTGRES_DB and POSTGRES_HOST:
             'PASSWORD': POSTGRES_PASSWORD,
             'HOST': POSTGRES_HOST,
             'PORT': POSTGRES_PORT,
-            'CONN_MAX_AGE': 600,
+            'CONN_MAX_AGE': int(os.environ.get('POSTGRES_CONN_MAX_AGE', '0')),
+            'CONN_HEALTH_CHECKS': True,
         }
     }
 else:
@@ -173,6 +174,7 @@ REST_FRAMEWORK = {
         'user': '600/minute',
         'login': os.environ.get('LOGIN_THROTTLE_RATE', '10/minute'),
         'mfa': os.environ.get('MFA_THROTTLE_RATE', '10/minute'),
+        'backup_create': os.environ.get('BACKUP_CREATE_THROTTLE_RATE', '5/hour'),
     }
 }
 
@@ -197,6 +199,10 @@ SPECTACULAR_SETTINGS = {
     'VERSION': '2.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
     'COMPONENT_SPLIT_REQUEST': True,
+    'ENUM_NAME_OVERRIDES': {
+        'AIJobStatusEnum': 'apps.ai.models.AIJob.STATUS_CHOICES',
+        'PlanTierEnum': 'apps.billing.models.Plan.TIER_CHOICES',
+    },
 }
 
 # CORS settings
@@ -224,6 +230,12 @@ AUTH_COOKIE_SAMESITE = os.environ.get('AUTH_COOKIE_SAMESITE', 'Lax')
 AUTH_COOKIE_PATH = '/api/v1/auth/'
 CSRF_COOKIE_SECURE = AUTH_COOKIE_SECURE
 CSRF_COOKIE_SAMESITE = AUTH_COOKIE_SAMESITE
+SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', str(not DEBUG)).lower() in ('1', 'true', 'yes')
+SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'false').lower() in ('1', 'true', 'yes')
+SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '0'))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get('SECURE_HSTS_INCLUDE_SUBDOMAINS', 'false').lower() in ('1', 'true', 'yes')
+SECURE_HSTS_PRELOAD = os.environ.get('SECURE_HSTS_PRELOAD', 'false').lower() in ('1', 'true', 'yes')
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@munashi.local')
 EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 

@@ -19,7 +19,6 @@ sys.path.insert(0, str(BACKEND_DIR))
 from scripts.backup_database import run_backup
 
 STATE_FILE = BACKEND_DIR / "backups" / "scheduler_state.json"
-LOCK_FILE = BACKEND_DIR / "backups" / "scheduler.lock"
 
 
 def load_state() -> dict:
@@ -51,11 +50,7 @@ def execute_scheduled_backup(encrypt: bool = True, retention_days: int = 7) -> d
     now = datetime.datetime.now(datetime.timezone.utc)
     print(f"[{now.isoformat()}] Triggering scheduled backup (Encrypt={encrypt}, Retention={retention_days}d)...")
     state = load_state()
-    lock_fd = None
     try:
-        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
-        lock_fd = os.open(str(LOCK_FILE), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        os.write(lock_fd, str(os.getpid()).encode("ascii"))
         manifest = run_backup(encrypt=encrypt, retention_days=retention_days)
         state["last_run"] = now.isoformat()
         state["last_backup_id"] = manifest.get("backup_id")
@@ -74,10 +69,6 @@ def execute_scheduled_backup(encrypt: bool = True, retention_days: int = 7) -> d
         state["last_failure"] = now.isoformat()
         save_state(state)
         return {"success": False, "error": str(e), "state": state}
-    finally:
-        if lock_fd is not None:
-            os.close(lock_fd)
-            LOCK_FILE.unlink(missing_ok=True)
 
 
 def run_daemon(interval_hours: int = 24, encrypt: bool = True, retention_days: int = 7):

@@ -145,7 +145,7 @@ class SubmissionApiTests(APITestCase):
         self.assertEqual(SubmissionAttachment.objects.count(), 1)
         download = self.client.get(f"/api/v1/submissions/attachments/{first.data['id']}/download/")
         self.assertEqual(download.status_code, 200)
-        download.close()
+        self.assertEqual(b''.join(download.streaming_content), image_bytes)
         malformed = self.client.post(url, {'file': SimpleUploadedFile('evil.png', b'not-an-image',
                                                                       content_type='image/png'),
                                            'questionName': 'photo'}, format='multipart')
@@ -154,6 +154,9 @@ class SubmissionApiTests(APITestCase):
                                                                       content_type='image/png'),
                                            'questionName': 'photo'}, format='multipart')
         self.assertEqual(oversized.status_code, 413)
+        # Do not call FileResponse.close() inside TestCase's atomic transaction:
+        # request_finished closes PostgreSQL's physical connection and prevents
+        # the following test from reusing the transaction-managed wrapper.
 
     def test_unpublished_or_wrong_version_is_rejected(self):
         key, payload = self.payload()

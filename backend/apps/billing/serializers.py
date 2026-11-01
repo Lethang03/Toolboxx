@@ -66,6 +66,6 @@ class OrganizationBillingOverviewSerializer(serializers.Serializer):
 
 
 class UpgradePlanRequestSerializer(serializers.Serializer):
-    tier = serializers.ChoiceField(choices=['free', 'pro', 'enterprise'])
+    tier = serializers.ChoiceField(choices=Plan.TIER_CHOICES)
     billing_cycle = serializers.ChoiceField(choices=['monthly', 'yearly'], default='monthly')
 

@@ -8,7 +8,6 @@ drf-spectacular==0.30.0
 
 # Database & Spatial
 psycopg[binary]>=3.2.1
-django-postgis>=0.1.0
 
 # Asynchronous Tasks & Cache
 celery>=5.4.0

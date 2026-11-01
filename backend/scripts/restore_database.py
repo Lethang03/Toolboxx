@@ -16,12 +16,34 @@ import sqlite3
 import argparse
 import datetime
 import tarfile
+import re
+import subprocess
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 sys.path.insert(0, str(BACKEND_DIR))
 from scripts.backup_crypto import decrypt_file
+
+
+def get_postgres_table_counts(db_config: dict, database_name: str) -> dict:
+    """Returns exact public-table counts from an isolated restored database."""
+    import psycopg
+    conn = psycopg.connect(
+        host=db_config.get("HOST"), port=db_config.get("PORT") or 5432,
+        user=db_config.get("USER"), password=db_config.get("PASSWORD"),
+        dbname=database_name,
+    )
+    try:
+        counts = {}
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")
+            for (table,) in cursor.fetchall():
+                cursor.execute(f'SELECT COUNT(*) FROM "{table.replace(chr(34), chr(34) * 2)}"')
+                counts[table] = cursor.fetchone()[0]
+        return counts
+    finally:
+        conn.close()
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -60,7 +82,8 @@ def verify_sqlite_integrity(db_path: Path) -> list:
     return results
 
 
-def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = None, force_overwrite: bool = False) -> dict:
+def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = None,
+                force_overwrite: bool = False, target_postgres_db: str = None) -> dict:
     """
     Restores database and media from backup_dir and verifies parity.
     Defaults to an isolated sandbox target to prevent production data overwrite.
@@ -79,6 +102,11 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
     print(f"[*] Engine: {engine}")
 
     # Set default isolated targets if not provided
+    is_postgres = "postgresql" in engine
+    if is_postgres and not target_postgres_db:
+        raise ValueError("PostgreSQL restores require --target-postgres-db naming an existing isolated database.")
+    if target_postgres_db and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", target_postgres_db):
+        raise ValueError("Invalid PostgreSQL database name.")
     if target_db is None:
         target_db = BACKEND_DIR / "backups" / "sandbox_restore" / "restored_test_database.sqlite3"
     if target_media is None:
@@ -132,15 +160,73 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
         if manifest.get("encrypted", False) or db_source_path.suffix == ".enc":
             print(f"[*] Decrypting AES-256-GCM backup archive {db_source_path.name} to {target_db}...")
             raw_sha = decrypt_file(db_source_path, target_db, manifest.get("encryption_key_id"))
-            expected_raw_sha = db_info.get("raw_sha256")
+            expected_raw_sha = db_info.get("raw_sha256") or manifest.get("raw_database_sha256")
             if expected_raw_sha and raw_sha != expected_raw_sha:
                 raise ValueError("Decrypted database checksum does not match the recovery manifest.")
         else:
             print(f"[*] Copying database archive to target {target_db}...")
             shutil.copy2(db_source_path, target_db)
 
+        if is_postgres:
+            os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+            import django
+            django.setup()
+            from django.conf import settings
+            db_config = settings.DATABASES["default"]
+            pg_restore = shutil.which("pg_restore")
+            if not pg_restore:
+                raise RuntimeError("pg_restore was not found in PATH.")
+            env = os.environ.copy()
+            if db_config.get("PASSWORD"):
+                env["PGPASSWORD"] = db_config["PASSWORD"]
+            cmd = [pg_restore, "-h", db_config.get("HOST") or "127.0.0.1",
+                   "-p", str(db_config.get("PORT") or 5432), "-U", db_config.get("USER"),
+                   "-d", target_postgres_db, "--no-owner", "--no-privileges", "--exit-on-error",
+                   str(target_db)]
+            restored = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=300)
+            if restored.returncode and 'transaction_timeout' in restored.stderr:
+                # pg_dump 17 emits a SET unknown to PostgreSQL 16. Render SQL,
+                # remove only that forward-compatible session setting, then apply.
+                sql_path = target_db.with_suffix('.sql')
+                rendered = subprocess.run(
+                    [pg_restore, '--no-owner', '--no-privileges', '-f', str(sql_path), str(target_db)],
+                    env=env, capture_output=True, text=True, timeout=300,
+                )
+                if rendered.returncode:
+                    raise RuntimeError(f"pg_restore SQL rendering failed: {rendered.stderr[-2000:]}")
+                sql_text = sql_path.read_text(encoding='utf-8')
+                sql_path.write_text(
+                    '\n'.join(line for line in sql_text.splitlines()
+                              if not line.startswith('SET transaction_timeout')
+                              and line.strip() != 'CREATE SCHEMA public;') + '\n',
+                    encoding='utf-8',
+                )
+                psql = shutil.which('psql')
+                applied = subprocess.run(
+                    [psql, '-X', '-v', 'ON_ERROR_STOP=1', '-h', str(db_config.get('HOST')),
+                     '-p', str(db_config.get('PORT') or 5432), '-U', str(db_config.get('USER')),
+                     '-d', target_postgres_db, '-f', str(sql_path)],
+                    env=env, capture_output=True, text=True, timeout=300,
+                )
+                sql_path.unlink(missing_ok=True)
+                restored = applied
+            if restored.returncode:
+                raise RuntimeError(f"PostgreSQL restore failed: {restored.stderr[-2000:]}")
+            restored_counts = get_postgres_table_counts(db_config, target_postgres_db)
+            manifest_counts = manifest.get("table_counts", {})
+            mismatches = [f"{table}: expected {count}, got {restored_counts.get(table)}"
+                          for table, count in manifest_counts.items()
+                          if restored_counts.get(table) != count]
+            if mismatches:
+                raise RuntimeError("PostgreSQL row-count mismatch: " + "; ".join(mismatches))
+            result["integrity_verified"] = True
+            result["tables_verified"] = len(manifest_counts)
+            result["rows_verified"] = sum(restored_counts.values())
+            result["target_db"] = target_postgres_db
+            print(f"[+] PostgreSQL restore parity verified: {len(manifest_counts)} tables, {result['rows_verified']} rows.")
+
         # Integrity Check
-        if "sqlite" in engine or target_db.suffix in (".sqlite3", ".db"):
+        if not is_postgres and ("sqlite" in engine or target_db.suffix in (".sqlite3", ".db")):
             integrity = verify_sqlite_integrity(target_db)
             if integrity != ["ok"]:
                 raise RuntimeError(f"Database integrity check failed: {integrity}")
@@ -223,6 +309,7 @@ if __name__ == "__main__":
     parser.add_argument("--backup-dir", type=str, help="Path to backup directory")
     parser.add_argument("--target-db", type=str, help="Target database path")
     parser.add_argument("--target-media", type=str, help="Target media directory")
+    parser.add_argument("--target-postgres-db", type=str, help="Existing isolated PostgreSQL database to restore into")
     parser.add_argument("--force", action="store_true", help="Force overwrite of target")
     args = parser.parse_args()
 
@@ -240,4 +327,5 @@ if __name__ == "__main__":
     t_db = Path(args.target_db) if args.target_db else None
     t_media = Path(args.target_media) if args.target_media else None
 
-    run_restore(b_dir, t_db, t_media, force_overwrite=args.force)
+    run_restore(b_dir, t_db, t_media, force_overwrite=args.force,
+                target_postgres_db=args.target_postgres_db)

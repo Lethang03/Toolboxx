@@ -39,6 +39,7 @@ venv.bak/
 *.sqlite3
 *.db
 *.dump
+celerybeat-schedule*
 
 # Media & Storage
 media/

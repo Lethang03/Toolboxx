@@ -32,6 +32,10 @@ from scripts.backup_crypto import encrypt_file
 from scripts.backup_offsite import upload_recovery_set
 
 
+class BackupInProgressError(RuntimeError):
+    pass
+
+
 def compute_sha256(file_path: Path) -> str:
     """Computes SHA-256 checksum of a file."""
     sha256_hash = hashlib.sha256()
@@ -55,6 +59,21 @@ def get_sqlite_table_counts(db_path: Path) -> dict:
         except Exception as e:
             counts[table] = f"error: {str(e)}"
     conn.close()
+    return counts
+
+
+def get_postgres_table_counts() -> dict:
+    """Gets exact row counts for application tables in the active PostgreSQL database."""
+    counts = {}
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT tablename FROM pg_tables "
+            "WHERE schemaname = 'public' ORDER BY tablename"
+        )
+        tables = [row[0] for row in cursor.fetchall()]
+        for table in tables:
+            cursor.execute(f'SELECT COUNT(*) FROM "{table.replace(chr(34), chr(34) * 2)}"')
+            counts[table] = cursor.fetchone()[0]
     return counts
 
 
@@ -93,7 +112,7 @@ def prune_old_backups(backups_dir: Path, retention_days: int = 7) -> list:
     return pruned
 
 
-def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: int = 7) -> dict:
+def _run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: int = 7) -> dict:
     """Performs the full database and media backup, returning manifest."""
     min_retention = int(os.environ.get("BACKUP_MIN_RETENTION_DAYS", "7"))
     max_retention = int(os.environ.get("BACKUP_MAX_RETENTION_DAYS", "3650"))
@@ -179,6 +198,12 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
         pg_port = str(db_config.get("PORT", "5432"))
         pg_name = db_config.get("NAME", "munashi_db")
         pg_user = db_config.get("USER", "munashi_user")
+        counts = get_postgres_table_counts()
+        manifest["table_counts"] = counts
+        manifest["total_rows"] = sum(counts.values())
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW server_version")
+            manifest["database_server_version"] = cursor.fetchone()[0]
         
         pg_dump_path = shutil.which("pg_dump")
         if pg_dump_path:
@@ -192,7 +217,8 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
                 "-p", pg_port,
                 "-U", pg_user,
                 "-F", "c",
-                "-b",
+                "--schema=public",
+                "--exclude-table-data=spatial_ref_sys",
                 "-v",
                 "-f", str(dest_sql),
                 pg_name
@@ -201,6 +227,7 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
                 res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=60)
                 if res.returncode == 0 and dest_sql.exists():
                     sha256 = compute_sha256(dest_sql)
+                    manifest["raw_database_sha256"] = sha256
                     if encrypt:
                         enc_dest_db = output_dir / "database.enc"
                         enc_sha, encryption_key_id = encrypt_file(dest_sql, enc_dest_db)
@@ -227,6 +254,9 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
         else:
             manifest["status"] = "BLOCKED (PG_DUMP_NOT_FOUND_ON_HOST)"
             manifest["error"] = "pg_dump tool not found in PATH"
+
+        if manifest["status"].startswith("BLOCKED"):
+            raise RuntimeError(f"PostgreSQL backup failed: {manifest.get('error', manifest['status'])}")
 
     # Media Files Backup
     media_root = Path(getattr(settings, "MEDIA_ROOT", BACKEND_DIR / "media"))
@@ -294,6 +324,29 @@ def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: i
     print(f"[+] Manifest written: {manifest_path}")
     print(f"[SUCCESS] Backup {backup_id} completed successfully (Status: {manifest['status']}).")
     return manifest
+
+
+def run_backup(output_dir: Path = None, encrypt: bool = False, retention_days: int = 7) -> dict:
+    """Run exactly one backup process with cross-process locking and capacity guard."""
+    base_backups_dir = Path(os.environ.get("BACKUP_STORAGE_DIR", BACKEND_DIR / "backups"))
+    base_backups_dir.mkdir(parents=True, exist_ok=True)
+    required_free = int(os.environ.get("BACKUP_MIN_FREE_BYTES", str(5 * 1024**3)))
+    free_bytes = shutil.disk_usage(base_backups_dir).free
+    if free_bytes < required_free:
+        raise RuntimeError(f"Backup storage guard refused operation: {free_bytes} bytes free, {required_free} required.")
+    lock_file = base_backups_dir / ".backup.lock"
+    lock_fd = None
+    try:
+        try:
+            lock_fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError as exc:
+            raise BackupInProgressError("A backup operation is already active.") from exc
+        os.write(lock_fd, str(os.getpid()).encode("ascii"))
+        return _run_backup(output_dir=output_dir, encrypt=encrypt, retention_days=retention_days)
+    finally:
+        if lock_fd is not None:
+            os.close(lock_fd)
+            lock_file.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

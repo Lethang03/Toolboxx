@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     g++ \
     libpq-dev \
+    postgresql-client \
     libgdal-dev \
     gdal-bin \
     libgeos-dev \

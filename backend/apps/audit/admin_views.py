@@ -2,10 +2,11 @@ import os
 import json
 import socket
 import datetime
+import shutil
 from pathlib import Path
 from django.db import connection
 from django.conf import settings
-from rest_framework import views, permissions, status, serializers
+from rest_framework import views, permissions, status, serializers, throttling
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
 
@@ -32,6 +33,27 @@ class BackupRequestSerializer(serializers.Serializer):
 
 class RestoreVerifyRequestSerializer(serializers.Serializer):
     backup_id = serializers.CharField(required=False, allow_blank=True)
+
+
+class BackupManifestSerializer(serializers.Serializer):
+    id = serializers.CharField(required=False)
+    backup_id = serializers.CharField()
+    timestamp = serializers.DateTimeField()
+    engine = serializers.CharField()
+    encrypted = serializers.BooleanField()
+    encryption_algorithm = serializers.CharField()
+    status = serializers.CharField()
+    size_bytes = serializers.IntegerField(required=False)
+    size_mb = serializers.FloatField(required=False)
+
+
+class BackupCreateThrottle(throttling.SimpleRateThrottle):
+    scope = 'backup_create'
+
+    def get_cache_key(self, request, view):
+        if request.method != 'POST' or not request.user.is_authenticated:
+            return None
+        return self.cache_format % {'scope': self.scope, 'ident': request.user.pk}
 
 
 class IsSystemAdminPermission(permissions.BasePermission):
@@ -173,8 +195,9 @@ class AdminBackupListView(views.APIView):
     POST triggers an on-demand verified backup.
     """
     permission_classes = [IsBackupSystemAdminPermission]
+    throttle_classes = [BackupCreateThrottle]
 
-    @extend_schema(responses={200: list})
+    @extend_schema(responses={200: BackupManifestSerializer(many=True)})
     def get(self, request):
         backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
         backups_list = []
@@ -214,6 +237,9 @@ class AdminBackupListView(views.APIView):
             AuditEvent.log(action='BACKUP_CREATE', resource_type='system_backup', resource_id=manifest.get('backup_id', ''), changes={'encrypted': encrypt, 'retention_days': retention}, request=request)
             return Response({'success': True, 'backup': manifest}, status=status.HTTP_201_CREATED)
         except Exception as e:
+            from scripts.backup_database import BackupInProgressError
+            if isinstance(e, BackupInProgressError):
+                return Response({'success': False, 'error': str(e)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
             return Response({'success': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
@@ -277,6 +303,11 @@ class AdminBackupStatusView(views.APIView):
         health = 'HEALTHY'
         alerts = []
 
+        scheduler_active = scheduler_state.get('status') == 'ACTIVE'
+        if not scheduler_active:
+            health = 'WARNING'
+            alerts.append('Backup scheduler is not reporting ACTIVE status.')
+
         if total_backups == 0:
             health = 'WARNING'
             alerts.append('Chưa có bản sao lưu nào được thực hiện trong hệ thống.')
@@ -299,6 +330,13 @@ class AdminBackupStatusView(views.APIView):
 
         alerts.append('Chính sách lưu trữ: Tự động giữ 7 ngày gần nhất, mã hóa chuẩn AES-256.')
 
+        offsite = (latest_backup or {}).get('offsite', {'status': 'NOT_CONFIGURED'})
+        if offsite.get('status') not in ('UPLOADED', 'COMPLETED'):
+            if health == 'HEALTHY':
+                health = 'WARNING'
+            alerts.append(f"Offsite backup is {offsite.get('status', 'NOT_CONFIGURED')}.")
+        storage = shutil.disk_usage(backups_dir if backups_dir.exists() else BACKEND_DIR)
+
         return Response({
             'health': health,
             'lastSuccessfulBackup': last_backup_time,
@@ -308,6 +346,9 @@ class AdminBackupStatusView(views.APIView):
             'retentionDays': scheduler_state.get('retention_days', 7),
             'encryptionEnabled': scheduler_state.get('encryption_enabled', True),
             'lastRestoreTest': last_restore_test,
+            'schedulerActive': scheduler_active,
+            'offsiteStatus': offsite,
+            'storageCapacity': {'totalBytes': storage.total, 'freeBytes': storage.free, 'usedBytes': storage.used},
             'alerts': alerts
         })
 
@@ -341,7 +382,13 @@ class AdminBackupVerifyView(views.APIView):
 
         try:
             # Runs non-destructively against sandbox target
-            verify_res = run_restore(target_backup_dir)
+            restore_database = os.environ.get('BACKUP_RESTORE_TEST_DB')
+            if 'postgresql' in settings.DATABASES['default']['ENGINE'] and not restore_database:
+                return Response(
+                    {'success': False, 'error': 'BACKUP_RESTORE_TEST_DB must name a pre-created isolated restore database.'},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            verify_res = run_restore(target_backup_dir, target_postgres_db=restore_database)
             from apps.audit.models import AuditEvent
             AuditEvent.log(action='BACKUP_VERIFY', resource_type='system_backup', resource_id=target_backup_dir.name, changes={'status': verify_res.get('status')}, request=request, status='SUCCESS' if verify_res.get('status') == 'PASSED' else 'FAILED')
             return Response({'success': True, 'restore_test': verify_res})

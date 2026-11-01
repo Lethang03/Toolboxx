@@ -4,15 +4,15 @@ services:
     container_name: munashi-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-munashi_db}
-      POSTGRES_USER: ${POSTGRES_USER:-munashi_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-munashi_secure_pass_2026}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-munashi_user} -d ${POSTGRES_DB:-munashi_db}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER is required} -d ${POSTGRES_DB:?POSTGRES_DB is required}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -21,12 +21,13 @@ services:
     image: redis:7-alpine
     container_name: munashi-redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"${REDIS_PASSWORD:?REDIS_PASSWORD is required}\" ping | grep PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -69,6 +70,12 @@ services:
       - ../backend:/app
       - media_data:/app/media
     command: celery -A config worker --loglevel=info -c 4
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 5 | grep -q pong"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
   munashi-beat:
     build:
@@ -84,6 +91,33 @@ services:
     volumes:
       - ../backend:/app
     command: celery -A config beat --loglevel=info
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  munashi-backup-scheduler:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-backup-scheduler
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-db:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+      - media_data:/app/media:ro
+    command: python scripts/scheduler_backup.py --daemon --interval-hours 24 --retention-days 7
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1 && test -f /app/backups/scheduler_state.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   munashi-frontend:
     build:
