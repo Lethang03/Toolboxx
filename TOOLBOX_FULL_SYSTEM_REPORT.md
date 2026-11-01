@@ -2861,3 +2861,53 @@ Khi máy chủ gặp sự cố phần cứng, DevOps thực hiện phục hồi 
 4. Hệ thống sẽ giải mã, tái tạo toàn bộ dữ liệu và PostGIS chỉ trong vài giây.
 
 ---
+
+### 10. KHẮC PHỤC TRIỆT ĐỂ LỖI NHẬP BIỂU MẪU XLSFORM (XLSFORM IMPORT ENGINE RESOLUTION)
+
+**Ngày xử lý:** 2026-11-01 (Asia/Saigon)  
+**Phạm vi:** Backend XLSForm Parsing Engine, Endpoint `POST /api/v1/projects/<pk>/form/import-xlsform/`, Frontend Form Builder Modal & Service Integration.
+
+#### 1. Nguyên nhân Gốc rễ (Root Cause Analysis)
+1. **Frontend Mock Stub:** Trong `frontend/src/services/api/formService.ts`, hàm `importXlsform` trước đó chỉ trả về 2 câu hỏi mẫu cứng (`enumerator_code`, `farmer_age`), hoàn toàn bỏ qua tệp nhị phân `.xlsx` hoặc dữ liệu CSV mà người dùng tải lên.
+2. **Thiếu Endpoint Xử lý Tệp Phía Backend:** Backend trước đây chưa cung cấp API tiếp nhận multipart form data để đọc trực tiếp workbook Excel `.xlsx`, bóc tách các sheets `survey`, `choices`, `settings` và nạp vào cấu trúc `schema_data` của `FormAsset`.
+3. **Xung đột State trên UI:** Khi người dùng chọn tệp `.xlsx` rồi bấm nạp mẫu dữ liệu hoặc ngược lại, state `importFile` và `importSampleData` không tự động làm sạch trường input tệp.
+
+#### 2. Các Biện pháp Khắc phục Triệt để (Engineering Fixes)
+1. **Xây dựng Bộ Phân tích XLSForm Toàn diện (`backend/apps/projects/xlsform.py`):**
+   - Sử dụng thư viện `openpyxl` tiêu chuẩn để phân tích trực tiếp tệp nhị phân `.xlsx` và `.xls`.
+   - Bóc tách đầy đủ 3 sheets chuẩn ODK / KoboToolbox:
+     - Sheet **`survey`**: Hỗ trợ 20+ loại câu hỏi (`text`, `integer`, `decimal`, `select_one`, `select_multiple`, `geopoint`, `geotrace`, `geoshape`, `image`, `audio`, `video`, `date`, `time`, `datetime`, `note`, `calculate`, `barcode`, `begin_group` / `end_group`, `begin_repeat` / `end_repeat`).
+     - Sheet **`choices`**: Bóc tách danh sách lựa chọn (`list_name`, `name`, `label`), hỗ trợ lọc động phân cấp (cascading choices).
+     - Sheet **`settings`**: Bóc tách `form_title`, `form_id`, `version`, `default_language`.
+   - Tự động chuẩn hóa nhãn đa ngôn ngữ (`label::Vietnamese (vi)`, `label::English (en)`, `label::vi`, `label::en`).
+   - Hỗ trợ nhập trực tiếp định dạng văn bản CSV, TSV và JSON schema.
+2. **Tạo Endpoint API Chuyên dụng (`XlsformImportView`):**
+   - Định tuyến: `POST /api/v1/projects/<pk>/form/import-xlsform/`.
+   - Tiếp nhận `multipart/form-data` (tệp `.xlsx`, `.xls`, `.csv`) hoặc JSON (`content`, `mode`).
+   - Hỗ trợ 2 chế độ nhập:
+     - `replace`: Ghi đè toàn bộ biểu mẫu hiện tại bằng biểu mẫu mới nhập.
+     - `append`: Giữ nguyên các câu hỏi cũ và nối tiếp các câu hỏi mới vào cuối danh sách (tự động đánh lại số thứ tự `order`).
+   - Cập nhật nguyên tử (`transaction.atomic`) vào `FormAsset.schema_data` và ghi nhận nhật ký bất biến `AuditEvent` (`IMPORT_XLSFORM`).
+3. **Nâng cấp Service Frontend (`frontend/src/services/api/formService.ts`):**
+   - Kết nối trực tiếp với backend: sử dụng `apiClient.upload` cho `FormData` khi người dùng tải tệp File, hoặc `apiClient.post` khi nạp chuỗi CSV/JSON.
+4. **Cải tiến Giao diện Form Builder Modal (`frontend/src/components/project-tabs/FormBuilderTab.tsx`):**
+   - Bổ sung định danh rõ ràng: `id="btn-import-xlsform"`, `id="btn-confirm-import-xlsform"`.
+   - Tự động xóa trường chọn tệp khi bấm "Nạp XLSForm Mẫu" và ngược lại.
+   - Hiển thị thông báo toast chi tiết số lượng câu hỏi và danh sách lựa chọn đã nạp thành công.
+
+#### 3. Bằng chứng Kiểm thử Runtime Thực tế (100% PASS)
+1. **Kiểm thử Tích hợp Backend API (`frontend/tests/test_xlsform_import.mjs`):**
+   - Đăng nhập Super Admin: **PASS**.
+   - Tạo dự án kiểm thử mới: **PASS**.
+   - Sinh tệp Excel XLSForm chuẩn ODK với 14 câu hỏi, 4 sheets lựa chọn: **PASS**.
+   - Tải lên Multipart `.xlsx` lên `/form/import-xlsform/`: **PASS** (14 câu hỏi, 4 choice lists bóc tách chính xác).
+   - Kiểm tra đối soát trực tiếp trong cơ sở dữ liệu PostgreSQL: **PASS** (`schema_data` lưu đầy đủ câu hỏi và lựa chọn).
+   - Kiểm thử nạp nối tiếp CSV với `mode="append"`: **PASS** (tổng số câu hỏi tăng từ 14 lên 18).
+   - Kiểm thử từ chối tệp không hợp lệ: **PASS** (trả về HTTP 400 kèm thông điệp lỗi rõ ràng).
+2. **Kiểm thử Trình duyệt Thật Playwright E2E (`frontend/tests/test_browser_xlsform_import.mjs`):**
+   - Đăng nhập giao diện `http://localhost/login` -> chuyển hướng `/dashboard`.
+   - Mở chi tiết dự án -> chuyển sang tab **Form Builder**.
+   - Mở modal **Nhập XLSForm** -> chọn tệp `.xlsx` -> bấm **Xác nhận Nhập XLSForm**.
+   - Thông báo toast xuất hiện: *"Nhập XLSForm thành công! Đã nạp 14 câu hỏi và 4 danh sách lựa chọn"*.
+   - Toàn bộ danh sách câu hỏi lập tức hiển thị trên canvas thiết kế biểu mẫu.
+   - **Kết quả: 100% PASS.**

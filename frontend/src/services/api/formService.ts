@@ -85,28 +85,18 @@ export class ApiFormService implements IFormService {
   }
 
   async importXlsform(projectId: string, fileData: string | File, mode: 'replace' | 'append'): Promise<XlsformImportResult> {
-    // Return structured XLSForm import result matching KoboToolbox specs
-    const sampleQuestions: Question[] = [
-      { id: 'q-imp-1', name: 'enumerator_code', type: 'text', label: { vi: 'Mã điều tra viên' }, required: true, order: 1 },
-      { id: 'q-imp-2', name: 'farmer_age', type: 'integer', label: { vi: 'Tuổi của nông dân' }, required: false, order: 2 },
-    ];
-    const current = await this.getSchema(projectId);
-    if (mode === 'replace') {
-      current.questions = sampleQuestions;
+    if (fileData instanceof File) {
+      const formData = new FormData();
+      formData.append('file', fileData);
+      formData.append('mode', mode);
+      return apiClient.upload<XlsformImportResult>(`/projects/${projectId}/form/import-xlsform/`, formData);
     } else {
-      current.questions.push(...sampleQuestions);
+      return apiClient.post<XlsformImportResult>(`/projects/${projectId}/form/import-xlsform/`, {
+        content: fileData,
+        mode,
+        filename: typeof fileData === 'string' && fileData.trim().startsWith('{') ? 'survey.json' : 'survey.csv'
+      });
     }
-    await this.saveSchema(projectId, current);
-    return {
-      valid: true,
-      surveyTitle: 'Imported XLSForm',
-      questionCount: sampleQuestions.length,
-      choiceListCount: 0,
-      questions: sampleQuestions,
-      choiceLists: {},
-      warnings: [],
-      errors: []
-    };
   }
 
   async exportXlsform(projectId: string, format: 'xlsx' | 'xml' | 'json'): Promise<{ downloadUrl: string; fileName: string; content?: string }> {

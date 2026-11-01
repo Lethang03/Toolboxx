@@ -575,9 +575,12 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
         setIsXlsformModalOpen(false);
         setImportFile(null);
         setImportSampleData('');
-        success('Nhập XLSForm thành công!', `Đã nạp ${res.questionCount} câu hỏi (${importMode === 'replace' ? 'Ghi đè' : 'Nối tiếp'}).`);
+        success(
+          'Nhập XLSForm thành công!',
+          `Đã nạp ${res.questionCount} câu hỏi${res.choiceListCount ? ` và ${res.choiceListCount} danh sách lựa chọn` : ''} (${importMode === 'replace' ? 'Ghi đè' : 'Nối tiếp'}).`
+        );
       } else {
-        error('Lỗi cấu trúc tệp XLSForm', res.errors.join('; '));
+        error('Lỗi cấu trúc tệp XLSForm', (res.errors || []).join('; ') || 'Tệp không hợp lệ');
       }
     } catch (e: any) {
       error('Lỗi khi nhập tệp', e.message);
@@ -679,6 +682,7 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
           </Button>
 
           <Button
+            id="btn-import-xlsform"
             variant="outline"
             size="sm"
             onClick={() => setIsXlsformModalOpen(true)}
@@ -1970,6 +1974,7 @@ export const FormBuilderTab: React.FC<FormBuilderTabProps> = ({
                 const file = e.target.files?.[0];
                 if (file) {
                   setImportFile(file);
+                  setImportSampleData('');
                 }
               }}
               className="mt-3 text-xs block mx-auto file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100"
@@ -1994,6 +1999,9 @@ select_one yes_no,participated_before,Từng tham gia dự án trước đây ch
 decimal,monthly_income,Thu nhập bình quân hộ (triệu VNĐ),,no,,. >= 0
 geopoint,survey_gps,Tọa độ GPS điểm khảo sát,,yes,,`;
                 setImportSampleData(sampleCsv);
+                setImportFile(null);
+                const fileInput = document.getElementById('xlsform-file-input') as HTMLInputElement | null;
+                if (fileInput) fileInput.value = '';
                 success('Đã nạp mẫu XLSForm chuẩn vào bộ nhớ đệm');
               }}
               className="text-xs"
@@ -2054,6 +2062,7 @@ geopoint,survey_gps,Tọa độ GPS điểm khảo sát,,yes,,`;
               Hủy
             </Button>
             <Button
+              id="btn-confirm-import-xlsform"
               variant="primary"
               onClick={handleConfirmImportXlsform}
               isLoading={isImporting}

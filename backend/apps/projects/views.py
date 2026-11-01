@@ -18,6 +18,7 @@ from apps.organizations.models import Organization, OrganizationMember
 from apps.authentication.models import User
 from apps.audit.models import AuditEvent
 from .permissions import require_project_access, projects_visible_to
+from .xlsform import parse_xlsform
 
 class ProjectOperationSerializer(serializers.Serializer):
     pass
@@ -532,3 +533,73 @@ class FormVersionListView(DocumentedAPIView):
         project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         form_asset = get_object_or_404(FormAsset, project=project)
         return Response(FormAssetVersionSerializer(form_asset.versions.all(), many=True).data)
+
+
+class XlsformImportView(DocumentedAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'edit')
+        mode = request.data.get('mode', 'replace')
+        if mode not in ('replace', 'append'):
+            mode = 'replace'
+
+        uploaded_file = request.FILES.get('file')
+        raw_content = request.data.get('content') or request.data.get('data') or request.data.get('file')
+
+        if uploaded_file:
+            file_data = uploaded_file.read()
+            filename = uploaded_file.name
+        elif isinstance(raw_content, str) and raw_content.strip():
+            file_data = raw_content
+            filename = request.data.get('filename', 'upload.csv')
+        else:
+            return Response(
+                {'error': 'Vui lòng chọn tệp XLSForm (.xlsx, .xls, .csv) hoặc nhập dữ liệu bảng tính hợp lệ.', 'valid': False},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        parsed = parse_xlsform(file_data, filename)
+        if not parsed.get('valid'):
+            return Response(parsed, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            form_asset, _ = FormAsset.objects.get_or_create(project=project)
+            current_schema = form_asset.schema_data or {}
+            current_questions = list(current_schema.get('questions', []))
+            current_choices = dict(current_schema.get('choiceLists', {}))
+
+            new_questions = parsed.get('questions', [])
+            new_choices = parsed.get('choiceLists', {})
+
+            if mode == 'append':
+                base_order = len(current_questions) + 1
+                for idx, q in enumerate(new_questions):
+                    q['order'] = base_order + idx
+                current_questions.extend(new_questions)
+                current_choices.update(new_choices)
+            else:
+                current_questions = new_questions
+                current_choices = new_choices
+                if parsed.get('surveyTitle') and parsed['surveyTitle'] not in ('Nhập từ XLSForm', 'Nhập từ CSV XLSForm', 'Nhập từ JSON'):
+                    form_asset.title = parsed['surveyTitle']
+
+            form_asset.schema_data = {
+                **current_schema,
+                'title': form_asset.title,
+                'questions': current_questions,
+                'choiceLists': current_choices
+            }
+            form_asset.save()
+
+            AuditEvent.log(
+                user=request.user,
+                action='IMPORT_XLSFORM',
+                resource_type='FormAsset',
+                resource_id=form_asset.id,
+                resource_name=f"Imported {len(new_questions)} questions ({mode}) from {filename}",
+                request=request
+            )
+
+        return Response(parsed, status=status.HTTP_200_OK)
+
