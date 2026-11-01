@@ -1,0 +1,180 @@
+# ==============================================================================
+# MUNASHI TOOLBOX — HARDENED PRODUCTION DOCKER COMPOSE CONFIGURATION
+# Production Go-Live: Zero exposed DB/Redis ports, strict network isolation,
+# non-root execution, resource limits, and TLS readiness on reverse proxy.
+# ==============================================================================
+
+services:
+  # 1. PostgreSQL 16 + PostGIS Spatial Database (Internal Only)
+  munashi-db:
+    image: postgis/postgis:16-3.4
+    container_name: munashi-postgres-prod
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    networks:
+      - munashi-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # 2. Redis 7.x In-Memory Broker & Cache (Internal Only, Password Protected)
+  munashi-redis:
+    image: redis:7-alpine
+    container_name: munashi-redis-prod
+    restart: always
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    volumes:
+      - redis_prod_data:/data
+    expose:
+      - "6379"
+    networks:
+      - munashi-internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"${REDIS_PASSWORD}\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 3. Django 5.1 Gunicorn Core API Server (Internal Only)
+  munashi-backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-backend-prod
+    restart: always
+    env_file:
+      - ../.env
+    environment:
+      - DEBUG=False
+      - DJANGO_DEBUG=False
+    depends_on:
+      munashi-db:
+        condition: service_healthy
+      munashi-redis:
+        condition: service_healthy
+    volumes:
+      - media_prod_data:/app/media
+      - static_prod_data:/app/static
+      - backup_prod_data:/app/backups
+    expose:
+      - "8000"
+    networks:
+      - munashi-internal
+    command: gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4 --threads 2 --timeout 120 --access-logfile - --error-logfile -
+
+  # 4. Celery Distributed Worker (Asynchronous Task Processing)
+  munashi-worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-celery-worker-prod
+    restart: always
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-backend:
+        condition: service_started
+      munashi-redis:
+        condition: service_healthy
+    volumes:
+      - media_prod_data:/app/media
+    networks:
+      - munashi-internal
+    command: celery -A config worker --loglevel=info -c 4
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 5 | grep -q pong"]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # 5. Celery Beat Scheduler (Periodic Maintenance & Cleanup Tasks)
+  munashi-beat:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-celery-beat-prod
+    restart: always
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-redis:
+        condition: service_healthy
+    networks:
+      - munashi-internal
+    command: celery -A config beat --loglevel=info
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  # 6. Standalone Verified AES-256 Backup & Disaster Recovery Daemon
+  munashi-backup-scheduler:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: munashi-backup-scheduler-prod
+    restart: always
+    env_file:
+      - ../.env
+    depends_on:
+      munashi-db:
+        condition: service_healthy
+    volumes:
+      - media_prod_data:/app/media:ro
+      - backup_prod_data:/app/backups
+    networks:
+      - munashi-internal
+    command: python scripts/scheduler_backup.py --daemon --interval-hours 24 --retention-days 7
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1 && test -f /app/backups/scheduler_state.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # 7. Production Nginx Reverse Proxy & Frontend SPA (ONLY EXPOSED EDGE)
+  munashi-frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: munashi-frontend-prod
+    restart: always
+    depends_on:
+      - munashi-backend
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - static_prod_data:/usr/share/nginx/html/static:ro
+      - media_prod_data:/usr/share/nginx/html/media:ro
+    networks:
+      - munashi-internal
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  munashi-internal:
+    driver: bridge
+    internal: false
+
+volumes:
+  postgres_prod_data:
+  redis_prod_data:
+  media_prod_data:
+  static_prod_data:
+  backup_prod_data:

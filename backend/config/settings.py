@@ -254,6 +254,14 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
+
+CELERY_BEAT_SCHEDULE = {
+    'cleanup-expired-exports-daily': {
+        'task': 'apps.jobs.tasks.cleanup_expired_exports_job',
+        'schedule': 86400.0,
+        'args': (7,),
+    },
+}
 CELERY_TASK_ALWAYS_EAGER = os.environ.get(
     'CELERY_ALWAYS_EAGER', 'true' if DEBUG else 'false'
 ).lower() in ('true', '1')

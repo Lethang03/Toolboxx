@@ -179,6 +179,16 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
             env = os.environ.copy()
             if db_config.get("PASSWORD"):
                 env["PGPASSWORD"] = db_config["PASSWORD"]
+
+            # Clean public schema and ensure postgis extension exists in the target isolated database
+            psql = shutil.which('psql')
+            if psql:
+                subprocess.run(
+                    [psql, "-h", db_config.get("HOST") or "127.0.0.1",
+                     "-p", str(db_config.get("PORT") or 5432), "-U", db_config.get("USER"),
+                     "-d", target_postgres_db, "-c", "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; CREATE EXTENSION IF NOT EXISTS postgis;"],
+                    env=env, capture_output=True, text=True, timeout=30
+                )
             cmd = [pg_restore, "-h", db_config.get("HOST") or "127.0.0.1",
                    "-p", str(db_config.get("PORT") or 5432), "-U", db_config.get("USER"),
                    "-d", target_postgres_db, "--no-owner", "--no-privileges", "--exit-on-error",
