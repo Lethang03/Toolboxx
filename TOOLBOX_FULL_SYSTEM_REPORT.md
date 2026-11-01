@@ -2341,3 +2341,192 @@ Toàn bộ các release blocker từ đợt kiểm thử Batch 07 đã được 
 
 - Implementation commit: `4e8c3b4cd68af5041d27b8c99330c8597581948c`.
 - This chapter is the only Batch 08B Markdown report update; no additional report file was created.
+
+---
+
+# POST-AUDIT DEVELOPMENT — BATCH 08C
+## INFRASTRUCTURE ACTIVATION & FINAL GO-LIVE ACCEPTANCE
+
+Audit date: 2026-11-01 (Asia/Saigon). Scope was the isolated `munashi_batch08c` environment only. No production deployment, cloud purchase, database deletion, Docker-volume deletion, or backup deletion was performed.
+
+### 1. Git HEAD Before/After
+
+- Branch: `master`.
+- HEAD at start: `17b70e6ed448175eee3a367c3472a81625d8d456` (the reported Batch 08B implementation remains `4e8c3b4cd68af5041d27b8c99330c8597581948c`).
+- Verified Batch 08C implementation commit: `1a079aca0df47aad4a5537fa89b940f1061ea586`.
+- A separately created, untracked `frontend/tests/test_browser_login_live.mjs` was preserved and excluded from the commit because ownership and provenance were not established. Runtime `.env`, databases, media, backup artifacts, scheduler state, encryption material, and Celery state were not committed.
+
+### 2. Docker Diagnostics
+
+- Docker Desktop `4.90.0`, Engine `29.7.2` (`linux/amd64`), context `desktop-linux`.
+- Engine API, image build, Compose config, container start, health checks and networking all executed successfully. No Administrator intervention was required.
+- Compose now fails closed if PostgreSQL or Redis credentials are absent. Redis uses authentication and AOF persistence. Backend build includes the PostgreSQL client. Docker contexts exclude environment files, VCS data, dependencies, databases, backups, media and test artifacts.
+- Images for backend, worker, Beat and frontend built successfully. The invalid third-party `django-postgis` dependency was removed; GeoDjango is supplied by Django itself.
+
+### 3. Windows/WSL Findings
+
+- WSL `2.7.14`; `docker-desktop` was Running under WSL2, kernel `6.18.33.2`.
+- Docker Desktop was already in Linux-container mode and its named-pipe/engine path was operational. The previously reported engine-connectivity blocker was not reproducible in this run.
+- Existing unrelated containers and volumes were left untouched.
+
+### 4. PostgreSQL Runtime
+
+- PostgreSQL 16 ran healthy in `munashi-postgres`; isolated role/database: `munashi_batch08c`.
+- Django migrations completed on the clean database. Post-migration catalog evidence: 43 public tables, 463 constraints, 265 indexes, 19 JSONB columns and one UUID column.
+- Transaction probe: a committed set remained, an explicit rollback left zero residual rows. Ten concurrent independent inserts all committed.
+- Restart-persistence probe: the transaction table retained 10 rows after a real PostgreSQL container restart.
+- Production data was not used or modified. The Compose volume remained intact.
+
+### 5. PostGIS Runtime
+
+- PostGIS `3.4.3` on PostgreSQL 16 was active.
+- A real geometry probe stored Point `(106.6297, 10.8231)` with SRID 4326, returned matching GeoJSON, passed an `ST_DWithin(..., 100m)` query, and used a GiST index.
+- The spatial row and SRID survived PostgreSQL restart. Cross-tenant access remains covered by the application regression suite; the probe itself was infrastructure-scoped and contained no tenant data.
+
+### 6. Redis Runtime
+
+- Redis 7 ran healthy with AOF enabled and a required password.
+- Unauthenticated `PING` returned `NOAUTH`; authenticated `PING` returned `PONG`. Credentials were neither printed in this report nor committed.
+
+### 7. Celery Runtime
+
+- Worker and Beat ran with eager mode disabled. Worker discovery returned `pong`; the worker was healthy with concurrency 4 and authenticated Redis broker/result backends.
+- Recovery drill: the worker was stopped, `cleanup_expired_exports_job` was enqueued, the worker was restarted, and the queued task completed with result `0`. This proves broker persistence, enqueue, execution, restart and recovery for a real registered task.
+- Beat process and persistent scheduler started and remained healthy. Export and webhook behavior is covered by automated tests, but a complete live export-file download and external webhook/HMAC/retry receiver drill was not executed in Batch 08C; those gates are PARTIAL.
+
+### 8. Production Database Migrations
+
+- All migrations applied to PostgreSQL without migration errors.
+- Both PostgreSQL and SQLite regression suites completed: **77/77 passed** on each backend. PostgreSQL run: 135.03 seconds; three Django deprecation warnings only.
+
+### 9. Backup Scheduler Acceptance
+
+- Deployment target selected: Linux container scheduler, not Windows Task Scheduler.
+- `munashi-backup-scheduler` runs independently of Celery with `restart: unless-stopped`, the same controlled environment, read-only media mount and shared cross-process backup lock.
+- Runtime evidence: container healthy; it executed encrypted backup `backup_20261101_093109`, recorded `last_run`, `next_run=2026-11-02T09:31:09.793875+00:00`, retention 7 days and status `COMPLETED`, then slept for its 24-hour interval.
+- Restart policy is configured, but a host reboot was not performed. No external alert destination was available, so end-to-end failure alert delivery is BLOCKED.
+
+### 10. PostgreSQL Backup/Restore
+
+- Real chain executed: PostgreSQL → `pg_dump` custom archive → AES-256-GCM encryption → SHA-256 manifest → authenticated decryption → `pg_restore`/`psql` → isolated PostgreSQL database → exact table/row comparison.
+- The backup records PostgreSQL version, per-table counts, total rows and raw/ciphertext checksums. It dumps the application `public` schema and excludes PostGIS-owned `spatial_ref_sys` seed data.
+- PostgreSQL 17 client output against server 16 required removal of the unsupported session-only `SET transaction_timeout`; the restore code applies only this compatibility filter and still uses `ON_ERROR_STOP`.
+- Restore to `munashi_batch08c_restore3` passed: **43 tables, 8,736 rows, exact parity**, checksum verified. Measured database plus empty-media restore RTO: **5.937 seconds**.
+- Restore is fail-closed: PostgreSQL API verification requires `BACKUP_RESTORE_TEST_DB`, an explicitly pre-created isolated database; it will not infer or overwrite the active database.
+
+### 11. Media Recovery
+
+- Media archiving, AES-256-GCM encryption, authenticated decryption, per-file checksums, count parity and safe tar extraction are implemented and covered by prior/local tests.
+- The Batch 08C production-like volume contained zero media files; the real PostgreSQL recovery drill therefore verified the empty-media case only. Image/audio/video and database-reference recovery in this runtime is **PARTIAL**, not PASS.
+
+### 12. Offsite Storage
+
+- Existing S3-compatible backend was reviewed. `BACKUP_OFFSITE_ENABLED=False`; no authorized endpoint, bucket or credentials were supplied.
+- No cloud account, bucket, IAM policy or billable resource was created. **OFFSITE BACKUP = BLOCKED.** Same-host encrypted backups are not represented as offsite protection.
+
+### 13. Encryption Key Lifecycle
+
+- Backup artifacts use streaming AES-256-GCM with an active-first `BACKUP_ENCRYPTION_KEYS` list and optional protected key file; key IDs, not keys, are recorded.
+- Encryption is mandatory when `DEBUG=False`; old keys can remain for rotation/decryption; the key is independent from Django `SECRET_KEY`.
+- The test key existed only in ignored runtime environment configuration and was not logged or committed. Production key custody, filesystem/secret-manager permissions and disaster-site availability require operator provisioning and are BLOCKED.
+
+### 14. Backup Monitoring
+
+- Dashboard status now includes last successful backup, next schedule, scheduler-active state, backup health, failures/alerts, restore result, offsite status and storage capacity.
+- Health cannot remain `HEALTHY` when the scheduler is inactive or offsite replication is unavailable. Current expected state is WARNING because offsite is not configured.
+- Scheduler state and the successful 5.937-second restore result were written by real runtime operations.
+
+### 15. Backup API Security
+
+- Platform-superuser-only permission remains enforced; organization admins receive 403.
+- Dedicated per-user POST throttle defaults to 5/hour. A single O_EXCL cross-process lock protects scheduler and HTTP paths, deduplicates active operations, and returns HTTP 429 for overlap. A minimum-free-space guard rejects unsafe backup starts.
+- Production plaintext requests and invalid retention are rejected; successful create/verify operations write audit events.
+- Focused regression: 4/4 passed (authorization, superuser access, plaintext rejection, retention bounds). Full simultaneous HTTP load was not run; cross-process exclusion was exercised through the shared runtime scheduler/backup implementation.
+
+### 16. OpenAPI Fixes
+
+- Added an explicit backup-manifest response serializer and stable enum overrides for AI job status and billing tier.
+- `manage.py spectacular --validate`: **0 errors, 0 warnings**.
+
+### 17. Full E2E
+
+- Accessible runtime: frontend HTTP port 80; backend health endpoint returned HTTP 200; PostgreSQL, Redis, backend, worker, Beat and frontend were all healthy.
+- Authentication, RBAC, survey submission, reports, GIS, exports, webhooks and audit behavior passed their backend integration/regression coverage against PostgreSQL.
+- Real PostGIS SQL, Redis authentication, worker restart/recovery, scheduler backup and PostgreSQL restore were executed.
+- A single browser journey covering clean-data creation, survey/media, analytics, export download and external webhook receiver was not completed. Accordingly, “Full E2E” is PARTIAL and no 100% acceptance claim is made.
+
+### 18. Regression Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| PostgreSQL pytest | PASS | 77 passed, 3 deprecation warnings, 135.03s |
+| SQLite pytest | PASS | 77 passed, 3 deprecation warnings |
+| Focused backup hardening | PASS | 4 passed |
+| Submission/PostgreSQL streaming regression | PASS | 8 passed |
+| OpenAPI | PASS | 0 errors, 0 warnings |
+| Frontend TypeScript/Vite | PASS | 2,123 modules built |
+| Frontend lint | PARTIAL | exit 0; existing warnings remain |
+| Docker Compose config | PASS | validated with required runtime environment |
+| Production security check | PARTIAL | HTTPS/HSTS/cookie settings are environment-driven; actual local HTTP profile intentionally disables TLS |
+
+The frontend main bundle remains about 2.04 MB (about 546 KB gzip), and Node 20 generated a dependency engine advisory for a package preferring Node 22. These do not invalidate the build but remain deployment/performance follow-up items.
+
+### 19. RTO/RPO Measurements
+
+- Encrypted local PostgreSQL restore plus empty-media verification: **5.937s**.
+- Worker recovery after restart: task result available in approximately 12 seconds.
+- PostgreSQL service restart and persisted probe readiness: within the 10-second observation window.
+- These measurements exclude offsite retrieval, DNS/traffic cutover, non-empty production media and human incident response; they are not a full disaster RTO commitment.
+- Scheduler frequency establishes a nominal local-backup RPO of at most 24 hours only while the scheduler and host remain available. No WAL/PITR or offsite RPO was verified.
+
+### 20. Remaining Blockers
+
+1. Provide and acceptance-test authorized offsite S3-compatible storage, IAM, retention/versioning/Object Lock, download and restore.
+2. Provision production encryption keys in an approved secret manager/key file, prove permissions and disaster-site retrieval.
+3. Configure and test a real scheduler failure-alert destination and missed-schedule notification.
+4. Execute non-empty media recovery with database-reference validation for supported attachment types.
+5. Execute a permitted live external webhook/HMAC/retry drill and full browser E2E journey.
+6. Validate TLS termination, production hostnames/secrets and secure-cookie/HSTS behavior in the actual staging ingress.
+7. Establish a production RTO/RPO through offsite recovery and, if required, WAL/PITR.
+
+### 21. Release Acceptance Matrix
+
+| Gate | Result | Evidence | Blocker |
+|---|---|---|---|
+| Docker Runtime | PASS | Engine 29.7.2; Compose runtime | — |
+| PostgreSQL Runtime | PASS | PG16 health, concurrency, restart persistence | — |
+| PostGIS Runtime | PASS | SRID/GeoJSON/spatial query/GiST/restart | — |
+| Redis Runtime | PASS | NOAUTH without key; authenticated PONG | — |
+| Celery Worker Runtime | PASS | discovery, queued task, restart recovery | — |
+| Celery Beat Runtime | PASS | healthy persistent scheduler process | — |
+| Production Database Migrations | PASS | clean PostgreSQL migrations; 43 tables | — |
+| Authentication | PASS | PostgreSQL regression | — |
+| RBAC | PASS | cross-tenant/admin regression | — |
+| Survey Submission | PASS | PostgreSQL regression | — |
+| Reports | PASS | regression coverage | — |
+| GIS | PASS | regression plus real PostGIS probe | — |
+| Export | PARTIAL | automated coverage; no live file download journey | Live E2E |
+| Webhooks | PARTIAL | automated coverage; no external receiver/retry drill | Authorized receiver |
+| Audit | PASS | regression and backup audit paths | — |
+| Backup Encryption | PASS | real encrypted PostgreSQL artifact/checksum | — |
+| Backup Scheduler | PASS | healthy daemon made scheduled backup | Host reboot not exercised |
+| Offsite Backup | BLOCKED | disabled; no credentials | Storage/IAM |
+| Database Restore | PASS | isolated PG: 43 tables/8,736 rows | — |
+| Media Restore | PARTIAL | empty-media runtime; non-empty prior tests | Non-empty runtime dataset |
+| Full Recovery | PARTIAL | local DB recovery only | Offsite, ingress, media |
+| Security | PARTIAL | core regression/config pass | Staging TLS and secret custody |
+| Performance | PARTIAL | functional build; bundle warning | Optimization/load baseline |
+| Backup Alerts | BLOCKED | state records failures; no delivery channel | Alert endpoint/account |
+| Clean Production Data | PASS | isolated DB; no demo seed required | — |
+| Final Regression | PASS | 77/77 PostgreSQL and 77/77 SQLite | — |
+
+### 22. Final Go-Live Decision
+
+## NOT PRODUCTION READY
+
+Core infrastructure is now real and operational: Docker, PostgreSQL/PostGIS, Redis, Celery, Beat, the six-service application stack, independent scheduler, encrypted PostgreSQL backup and exact isolated restore all have runtime evidence. However, offsite recovery and alert delivery are mandatory data-protection gates and remain BLOCKED; non-empty media recovery, full browser E2E, external webhook retry, staging TLS/secret custody and complete disaster RTO/RPO are not fully accepted. The status therefore cannot be promoted solely because the local stack is healthy.
+
+### 23. Git Commit
+
+- Batch 08C implementation commit: `1a079aca0df47aad4a5537fa89b940f1061ea586`.
+- This chapter is appended to the sole report `TOOLBOX_FULL_SYSTEM_REPORT.md`; no separate Markdown report was created.
