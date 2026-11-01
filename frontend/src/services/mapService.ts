@@ -316,11 +316,12 @@ export function createPinHtml(
   isSelected: boolean = false
 ): string {
   const pinSize = isSelected ? 38 : 32;
+  const pinHeight = pinSize + 8;
   const strokeColor = '#ffffff';
 
   return `
-    <div style="position: relative; width: ${pinSize}px; height: ${pinSize + 8}px; transform: translate(-50%, -100%); cursor: pointer; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.35)); transition: transform 0.15s ease;">
-      <svg width="${pinSize}" height="${pinSize + 8}" viewBox="0 0 32 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <div style="position: relative; width: ${pinSize}px; height: ${pinHeight}px; cursor: pointer; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.35)); pointer-events: auto; user-select: none;">
+      <svg width="${pinSize}" height="${pinHeight}" viewBox="0 0 32 40" fill="none" xmlns="http://www.w3.org/2000/svg" style="display: block; pointer-events: none;">
         <path d="M16 0C7.163 0 0 7.163 0 16C0 24.837 16 40 16 40C16 40 32 24.837 32 16C32 7.163 24.837 0 16 0Z" fill="${color}" stroke="${strokeColor}" stroke-width="2"/>
         <circle cx="16" cy="14" r="6" fill="#ffffff"/>
         ${

@@ -343,37 +343,48 @@ export const PublicSurveyPage: React.FC = () => {
   };
 
   // Real GPS Capture
-  const handleCaptureGps = () => {
+  const handleCaptureGps = (targetQuestionName?: string) => {
     setIsLocating(true);
+
+    const applyLocation = (loc: { latitude: number; longitude: number; altitude: number; accuracy: number }) => {
+      setLocation(loc);
+      const qName = targetQuestionName || schema?.questions.find(q => q.type === 'geopoint')?.name || 'gps_location';
+      setAnswers(prev => ({
+        ...prev,
+        [qName]: loc,
+        ...(qName !== 'gps_location' ? {} : { gps_location: `${loc.latitude},${loc.longitude}` })
+      }));
+      setValidationErrors(prev => {
+        const next = { ...prev };
+        delete next[qName];
+        return next;
+      });
+      setIsLocating(false);
+    };
+
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const loc = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
+            latitude: Number(pos.coords.latitude.toFixed(6)),
+            longitude: Number(pos.coords.longitude.toFixed(6)),
             altitude: pos.coords.altitude ? Math.round(pos.coords.altitude) : 740,
             accuracy: Math.round(pos.coords.accuracy),
           };
-          setLocation(loc);
-          setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
-          setIsLocating(false);
+          applyLocation(loc);
           success('Đã lấy tọa độ GPS chính xác', `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)} (±${loc.accuracy}m)`);
         },
         () => {
           // Fallback simulation for Gia Lai
           const loc = { latitude: 13.9833, longitude: 108.0000, altitude: 740, accuracy: 4.2 };
-          setLocation(loc);
-          setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
-          setIsLocating(false);
+          applyLocation(loc);
           info('Sử dụng tọa độ thực địa mô phỏng', '13.9833, 108.0000 (Gia Lai)');
         },
         { enableHighAccuracy: true, timeout: 6000 }
       );
     } else {
       const loc = { latitude: 13.9833, longitude: 108.0000, altitude: 740, accuracy: 5.0 };
-      setLocation(loc);
-      setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
-      setIsLocating(false);
+      applyLocation(loc);
     }
   };
 
@@ -389,10 +400,13 @@ export const PublicSurveyPage: React.FC = () => {
       // Required check
       if (q.required) {
         if (q.type === 'geopoint') {
-          if (!location) {
+          const val = answers[q.name];
+          const hasGps = (val && typeof val === 'object' && typeof val.latitude === 'number') ||
+                         (location && typeof location.latitude === 'number');
+          if (!hasGps) {
             errors[q.name] = 'Vui lòng lấy tọa độ GPS của địa điểm khảo sát.';
           }
-        } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null) {
+        } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null || (Array.isArray(answers[q.name]) && answers[q.name].length === 0)) {
           errors[q.name] = 'Câu hỏi này bắt buộc phải trả lời.';
         }
       }
@@ -431,10 +445,13 @@ export const PublicSurveyPage: React.FC = () => {
       if (!evaluateRelevant(q.relevant, answers)) continue;
       if (q.required) {
         if (q.type === 'geopoint') {
-          if (!location) {
+          const val = answers[q.name];
+          const hasGps = (val && typeof val === 'object' && typeof val.latitude === 'number') ||
+                         (location && typeof location.latitude === 'number');
+          if (!hasGps) {
             errors[q.name] = 'Vui lòng lấy tọa độ GPS của địa điểm khảo sát.';
           }
-        } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null) {
+        } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null || (Array.isArray(answers[q.name]) && answers[q.name].length === 0)) {
           errors[q.name] = 'Câu hỏi này bắt buộc phải trả lời.';
         }
       }
@@ -773,8 +790,8 @@ export const PublicSurveyPage: React.FC = () => {
                     onChange={(val) => handleAnswerChange(q.name, val)}
                     error={validationErrors[q.name]}
                     displayLang={displayLang}
-                    location={location}
-                    onCaptureGps={handleCaptureGps}
+                    location={answers[q.name] || location}
+                    onCaptureGps={() => handleCaptureGps(q.name)}
                     isLocating={isLocating}
                     allAnswers={answers}
                   />
@@ -815,8 +832,8 @@ export const PublicSurveyPage: React.FC = () => {
                             onChange={(val) => handleAnswerChange(q.name, val)}
                             error={validationErrors[q.name]}
                             displayLang={displayLang}
-                            location={location}
-                            onCaptureGps={handleCaptureGps}
+                            location={answers[q.name] || location}
+                            onCaptureGps={() => handleCaptureGps(q.name)}
                             isLocating={isLocating}
                             allAnswers={answers}
                           />

@@ -12,7 +12,10 @@ interface GpsMapPreviewProps {
 export const GpsMapPreview: React.FC<GpsMapPreviewProps> = ({ latitude, longitude, accuracy }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const circleRef = useRef<L.Circle | null>(null);
 
+  // Initialize Map Once
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -20,53 +23,92 @@ export const GpsMapPreview: React.FC<GpsMapPreviewProps> = ({ latitude, longitud
       const map = L.map(containerRef.current, {
         zoomControl: false,
         attributionControl: false,
-      }).setView([latitude, longitude], 15);
+        fadeAnimation: true,
+        markerZoomAnimation: true,
+      }).setView([latitude, longitude], 16);
 
-      // Free, legal OpenStreetMap basemap with zero API key and zero watermark
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+        attribution: '&copy; OpenStreetMap contributors',
       }).addTo(map);
+
+      // Create Custom Pin Icon
+      const pinHtml = createPinHtml('#10b981', true);
+      const pinIcon = L.divIcon({
+        html: pinHtml,
+        className: 'custom-leaflet-marker leaflet-pin-no-lag',
+        iconSize: [38, 46],
+        iconAnchor: [19, 46],
+      });
+
+      // Add Marker
+      const marker = L.marker([latitude, longitude], {
+        icon: pinIcon,
+        zIndexOffset: 1000,
+      }).addTo(map);
+      markerRef.current = marker;
+
+      // Add Accuracy Circle if provided
+      if (accuracy && accuracy > 0) {
+        const circle = L.circle([latitude, longitude], {
+          radius: accuracy,
+          color: '#10b981',
+          weight: 1.5,
+          fillColor: '#10b981',
+          fillOpacity: 0.12,
+        }).addTo(map);
+        circleRef.current = circle;
+      }
 
       mapRef.current = map;
 
+      // Invalidate size once rendered
       setTimeout(() => {
         map.invalidateSize();
       }, 150);
     }
 
-    const map = mapRef.current;
-    map.setView([latitude, longitude], 15);
-
-    // Clear existing markers
-    map.eachLayer((layer) => {
-      if (layer instanceof L.Marker || layer instanceof L.Circle) {
-        map.removeLayer(layer);
+    return () => {
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+        markerRef.current = null;
+        circleRef.current = null;
       }
-    });
+    };
+  }, []);
 
-    // Custom Google Maps pin
-    const pinHtml = createPinHtml('#10b981', true);
-    const pinIcon = L.divIcon({
-      html: pinHtml,
-      className: 'custom-leaflet-marker',
-      iconSize: [38, 46],
-      iconAnchor: [19, 46],
-    });
+  // Update marker and circle coordinates without resetting zoom or jumping
+  useEffect(() => {
+    if (!mapRef.current) return;
 
-    L.marker([latitude, longitude], { icon: pinIcon }).addTo(map);
+    const latLng: [number, number] = [latitude, longitude];
 
-    // Accuracy circle
-    if (accuracy && accuracy > 0) {
-      L.circle([latitude, longitude], {
+    if (markerRef.current) {
+      markerRef.current.setLatLng(latLng);
+    }
+
+    if (circleRef.current) {
+      circleRef.current.setLatLng(latLng);
+      if (accuracy && accuracy > 0) {
+        circleRef.current.setRadius(accuracy);
+      }
+    } else if (accuracy && accuracy > 0) {
+      circleRef.current = L.circle(latLng, {
         radius: accuracy,
         color: '#10b981',
         weight: 1.5,
         fillColor: '#10b981',
         fillOpacity: 0.12,
-      }).addTo(map);
+      }).addTo(mapRef.current);
     }
   }, [latitude, longitude, accuracy]);
+
+  const handleCenter = () => {
+    if (mapRef.current) {
+      mapRef.current.setView([latitude, longitude], 16, { animate: true });
+    }
+  };
 
   const googleMapsUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
 
@@ -75,7 +117,7 @@ export const GpsMapPreview: React.FC<GpsMapPreviewProps> = ({ latitude, longitud
       <div className="flex items-center justify-between text-xs">
         <span className="font-semibold text-slate-700 flex items-center gap-1.5">
           <Navigation className="w-3.5 h-3.5 text-primary-600" />
-          <span>Vị trí trên bản đồ vệ tinh / đường phố</span>
+          <span>Vị trí trên bản đồ thực địa</span>
         </span>
         <a
           href={googleMapsUrl}
@@ -92,7 +134,7 @@ export const GpsMapPreview: React.FC<GpsMapPreviewProps> = ({ latitude, longitud
         <div ref={containerRef} className="w-full h-full" style={{ height: '192px', width: '100%' }} />
         <button
           type="button"
-          onClick={() => mapRef.current?.setView([latitude, longitude], 15)}
+          onClick={handleCenter}
           className="absolute bottom-2 right-2 z-[400] bg-white/95 backdrop-blur-xs p-1.5 rounded-lg shadow-sm border border-slate-200 text-slate-700 hover:bg-slate-50 text-[11px] font-semibold flex items-center gap-1"
           title="Tâm lại vị trí"
         >

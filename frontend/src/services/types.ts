@@ -103,6 +103,7 @@ export interface IReportService {
     [key: string]: any;
   }>;
   getExportJobs(projectId: string): Promise<any[]>;
+  getExportJob?(jobId: string): Promise<any>;
 }
 
 export interface IWebhookService {

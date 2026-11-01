@@ -104,6 +104,10 @@ export class ApiReportService implements IReportService {
       return [];
     }
   }
+
+  async getExportJob(jobId: string): Promise<any> {
+    return apiClient.get<any>(`/exports/${jobId}/`);
+  }
 }
 
 export const realReportService = new ApiReportService();

@@ -185,9 +185,9 @@ class SubmissionListCreateView(views.APIView):
             raise
         SubmissionRevision.objects.create(
             submission=submission, revision_number=1, answers_snapshot=answers,
-            location_snapshot=location, changed_by=request.user, changes={'created': True}
+            location_snapshot=location, changed_by=user, changes={'created': True}
         )
-        AuditEvent.log(user=request.user, action='CREATE_SUBMISSION', resource_type='Submission',
+        AuditEvent.log(user=user, action='CREATE_SUBMISSION', resource_type='Submission',
                        resource_id=submission.id, request=request, project=project, organization=project.organization)
         # Webhook event dispatch post-commit
         try:

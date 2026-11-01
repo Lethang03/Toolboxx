@@ -3217,3 +3217,275 @@ Bộ kiểm thử tự động toàn diện Playwright E2E và API Integration �
 3. **Mức độ sẵn sàng Release:**
    - Cả hai lỗi trọng yếu được khắc phục với 0% regression.
    - Toàn bộ 6 container Docker hoạt động bình thường và vượt qua toàn bộ các bài kiểm thử tự động.
+
+
+---
+
+# POST-AUDIT BUG FIX — GPS, SUBMISSION, DYNAMIC DATA TABLE & EXPORT DOWNLOAD
+**Thời điểm thực hiện:** 2026-11-01 23:40:00 +07:00  
+**Vai trò:** Principal Software Architect, Senior Full-Stack Engineer, Application Security Engineer & QA Lead  
+**Hạ tầng:** 7/7 Docker Containers Healthy (PostgreSQL 16 PostGIS, Redis 7, Django Gunicorn, Celery Worker, Celery Beat, Frontend Nginx, Backup Scheduler)  
+**Database kiểm thử:** PostgreSQL `munashi_batch08c`  
+**Mục tiêu:** Điều tra nguyên nhân gốc rễ, sửa đổi mã nguồn triệt để và nghiệm thu thực tế E2E cho 4 lỗi phát sinh:
+1. BUG 01: GPS Map Marker Position & Zoom Stability
+2. BUG 02: GPS Answer Not Saved / Required Validation Blocking Submission
+3. BUG 03: Data Table Displays Unrelated Columns & Missing GPS Values
+4. BUG 04: Export File Generated But Download Does Not Work
+
+---
+
+## 1. NGUYÊN NHÂN GỐC RỄ (ROOT CAUSE ANALYSIS)
+
+### BUG 01 — GPS Map Marker Position & Zoom Stability
+- **Hiện tượng:** Marker ghim vị trí (Pin) trên bản đồ thực địa bị lệch tâm nghiêm trọng, trôi dạt hoặc giật lắc khi phóng to/thu nhỏ (zoom in/out), kéo bản đồ (pan) hoặc co giãn kích thước màn hình.
+- **Nguyên nhân kỹ thuật:**
+  1. Trong hàm `createPinHtml` (`frontend/src/services/mapService.ts`), phần tử `div` bao bọc SVG marker được khai báo style: `transform: translate(-50%, -100%)` và `transition: transform 0.15s ease`.
+  2. Trong Leaflet (`GpsMapPreview.tsx`), `L.divIcon` đã được cấu hình thuộc tính `iconAnchor: [19, 46]` (tương ứng với đầu kim nhọn tại tâm dưới của SVG kích thước 38x46px). Thuộc tính này khiến Leaflet tự động đặt tọa độ tuyệt đối `top/left` của marker sao cho mũi kim nằm chính xác tại vị trí GPS.
+  3. Việc thẻ con bên trong lại mang thêm `transform: translate(-50%, -100%)` đã tạo ra lỗi **double-offset** (dịch chuyển thêm 19px sang trái và 46px lên trên). Đồng thời `transition: transform 0.15s ease` khiến marker bị trễ khung hình (lag) so với animation biến đổi của Leaflet mỗi khi zoom hoặc pan, tạo cảm giác marker trôi dạt ra khỏi tọa độ.
+  4. Ngoài ra, `GpsMapPreview.tsx` gọi lại `map.setView([latitude, longitude], 15)` trong mỗi lần component render, xóa các layer cũ và vẽ lại marker thay vì giữ tham chiếu `markerRef` và cập nhật bằng `marker.setLatLng()`.
+
+### BUG 02 — GPS Answer Not Saved / Required Validation Blocking Submission
+- **Hiện tượng:** Người dùng bấm "Lấy tọa độ GPS" thành công, tọa độ hiển thị trên màn hình nhập, nhưng khi sang màn hình Rà soát (Review Screen) thì hiển thị *"Chưa trả lời"*, nhãn cảnh báo *"Chưa hoàn thành đầy đủ biểu mẫu"* xuất hiện và nút "Gửi phiếu khảo sát" bị khóa disabled. Đồng thời thang đo chất lượng đánh giá sai số 212m là "Tốt".
+- **Nguyên nhân kỹ thuật:**
+  1. Trong `PublicSurveyPage.tsx`, hàm `handleCaptureGps` bị gán cứng key `gps_location`:
+     ```typescript
+     setAnswers(prev => ({ ...prev, gps_location: `${loc.latitude},${loc.longitude}` }));
+     ```
+     Khi câu hỏi trong biểu mẫu XLSForm mang tên động (ví dụ `site_gps`, `survey_gps`, `geopoint_field`), `answers[q.name]` vẫn hoàn toàn là `undefined`!
+  2. Trong `SurveyReviewScreen.tsx`:
+     ```typescript
+     if (q.required) {
+       if (q.type === 'geopoint' && !location) {
+         missingRequiredQuestions.push(q);
+       } else if (answers[q.name] === undefined || answers[q.name] === '' || ...) {
+         missingRequiredQuestions.push(q);
+       }
+     }
+     ```
+     Khi `location` đã có nhưng `answers[q.name]` là `undefined`, điều kiện `if` thứ nhất không thỏa, rơi xuống `else if` khiến câu hỏi bị coi là thiếu dữ liệu bắt buộc (`missingRequiredQuestions.push(q)`), dẫn tới `hasMissing = true` và vô hiệu hóa nút submit.
+  3. Trong hàm `formatAnswerValue` của `SurveyReviewScreen.tsx`, dòng kiểm tra `if (val === undefined)` đứng trước dòng kiểm tra `if (q.type === 'geopoint')`, khiến giá trị bị nuốt chửng và luôn trả về `<span className="italic">Chưa trả lời</span>`.
+  4. Trong `QuestionRenderer.tsx`, thang chất lượng chỉ dùng toán tử 2 nhánh: `location.accuracy <= 5 ? '● Xuất sắc' : '● Tốt'`, khiến sai số 212m cũng bị gắn nhãn "● Tốt".
+  5. Trong Backend `SubmissionListCreateView` (`backend/apps/submissions/views.py`), khi người dùng ẩn danh (public survey enumerator) gửi bài, `request.user` là `AnonymousUser`. Việc gán `changed_by=request.user` và `AuditEvent.log(user=request.user)` đã gây lỗi 500 `ValueError: Cannot assign AnonymousUser to ForeignKey`.
+
+### BUG 03 — Data Table Displays Unrelated Columns & Missing GPS Values
+- **Hiện tượng:** Bảng dữ liệu phiếu khảo sát (`DataSubmissionsTab.tsx`) bị gán cứng các cột của biểu mẫu nông nghiệp mẫu (`household_head`, `head_age`, `farming_area`), khiến các dự án thuộc biểu mẫu khác (như khảo sát hạ tầng, y tế, giáo dục) hiển thị cột hoàn toàn sai lệch. Tọa độ GPS hiển thị dấu gạch ngang `—`.
+- **Nguyên nhân kỹ thuật:**
+  1. Trong `ProjectDetailPage.tsx`, component `DataSubmissionsTab` chỉ được truyền `<DataSubmissionsTab project={project} />` mà không truyền prop `schema={schema}` dù `ProjectDetailPage` đã load sẵn schema.
+  2. Trong `DataSubmissionsTab.tsx`, mảng `visibleColumns`, tiêu đề bảng `<thead>`, nội dung hàng `<tbody>`, bộ lọc cột và hàm `handleSort` đều bị hardcode cố định với các thuộc tính nông nghiệp.
+  3. Ô tọa độ GPS trong bảng chỉ đọc từ `sub.location`. Khi tọa độ được lưu trong `sub.data[q.name]` hoặc khi `sub.location` là null, giao diện bỏ cuộc và render `—`.
+
+### BUG 04 — Export File Generated But Download Does Not Work
+- **Hiện tượng:** Người dùng bấm "Xuất dữ liệu ngay", thông báo toast báo "Bắt đầu tải về", nhưng trình duyệt không hề tải tệp xuống, tệp không xuất hiện trong thư mục Downloads của hệ điều hành.
+- **Nguyên nhân kỹ thuật:**
+  1. Trong `DownloadsTab.tsx`, hàm `handleStartExport` gọi `reportService.exportData(...)` (POST tới backend tạo BackgroundJob Celery). API trả về job vừa tạo với `status: 'queued'` và `downloadUrl: ''`. Hàm frontend không hề chờ hay thăm dò (poll) worker mà lập tức đóng tiến trình và đưa job chưa hoàn tất vào lịch sử.
+  2. Nút "Tải về" trong bảng lịch sử gán cứng URL:
+     ```typescript
+     const url = h.downloadUrl.startsWith('http') ? h.downloadUrl : `http://127.0.0.1:8000${h.downloadUrl}`;
+     ```
+     Khi người dùng truy cập qua `http://localhost`, request gọi trực tiếp tới `127.0.0.1:8000` bypass Nginx reverse proxy hoặc thất bại do `h.downloadUrl` đang là chuỗi rỗng.
+  3. Khối lệnh `catch (e) { console.error(e); }` nuốt chửng lỗi mạng, ngay sau đó lại gọi `success('Bắt đầu tải về', h.fileName)`, tạo ra thông báo ảo đánh lừa người dùng dù việc tải tệp hoàn toàn thất bại.
+
+---
+
+## 2. GIẢI PHÁP VÀ SỬA ĐỔI MÃ NGUỒN THỰC TẾ
+
+### A. Sửa đổi Frontend
+
+1. **`frontend/src/services/mapService.ts` (`createPinHtml`):**
+   - Loại bỏ hoàn toàn `transform: translate(-50%, -100%)` và `transition: transform 0.15s ease`.
+   - Giữ nguyên kích thước chuẩn SVG 38x46px với đầu kim nhọn tại `(19, 46)`.
+   - Đảm bảo pin container mang `position: relative`, `pointer-events: auto`, loại bỏ toàn bộ transition lag.
+
+2. **`frontend/src/components/survey/GpsMapPreview.tsx`:**
+   - Sử dụng `L.divIcon` với `iconSize: [38, 46]`, `iconAnchor: [19, 46]`, className `leaflet-pin-no-lag`.
+   - Quản lý vòng đời bản đồ qua `mapRef`, `markerRef`, `circleRef`.
+   - Cập nhật tọa độ marker và bán kính độ chính xác (accuracy circle) qua `marker.setLatLng()` và `circle.setLatLng().setRadius()` mà không reset zoom hay giật giật màn hình.
+   - Bổ sung nút "Căn giữa" (`setView`) mượt mà.
+
+3. **`frontend/src/index.css`:**
+   - Bổ sung quy tắc CSS vô hiệu hóa triệt để transition trên marker Leaflet:
+     ```css
+     .custom-leaflet-marker,
+     .custom-leaflet-marker *,
+     .leaflet-pin-no-lag,
+     .leaflet-pin-no-lag * {
+       transition: none !important;
+     }
+     ```
+
+4. **`frontend/src/components/survey/QuestionRenderer.tsx`:**
+   - Triển khai phân cấp chất lượng GPS 4 bậc chuẩn xác:
+     - `±5m`: ● Xuất sắc (Emerald `#059669`)
+     - `±15m`: ● Tốt (Đạt chuẩn) (Teal `#0d9488`)
+     - `±50m`: ● Trung bình (Amber `#d97706`)
+     - `>50m`: ● Sai số lớn (Rose `#e11d48`)
+   - Bổ sung cảnh báo trực quan khi sai số GPS vượt mức khuyến nghị 15m.
+   - Hỗ trợ bind tọa độ GPS động từ `value` hoặc `location`.
+
+5. **`frontend/src/pages/PublicSurveyPage.tsx`:**
+   - Cập nhật `handleCaptureGps(targetQuestionName?: string)`: Ghi nhận tọa độ vào đúng trường câu hỏi trong schema `answers[qName] = loc` (dạng dictionary chuẩn `{ latitude, longitude, altitude, accuracy }`), đồng thời xóa lỗi validation của câu hỏi đó.
+   - Cập nhật `validateStep` và `validateEntireForm`: Kiểm tra trường `geopoint` hợp lệ khi có `answers[q.name]` hoặc `location`.
+
+6. **`frontend/src/components/survey/SurveyReviewScreen.tsx`:**
+   - Tách biệt hoàn toàn việc kiểm tra câu hỏi bắt buộc `geopoint` với các câu hỏi text/choice thông thường.
+   - Trong `formatAnswerValue`, ưu tiên định dạng tọa độ `geopoint` hiển thị trực quan: `📍 10.776889, 106.700806 (±9m)`.
+   - Gắn `id={`review-row-${q.name}`}` cho từng câu hỏi trên màn hình rà soát.
+
+7. **`frontend/src/pages/projects/ProjectDetailPage.tsx`:**
+   - Truyền prop `schema={schema}` sang component con: `<DataSubmissionsTab project={project} schema={schema} />`.
+
+8. **`frontend/src/components/project-tabs/DataSubmissionsTab.tsx`:**
+   - Thay thế toàn bộ các cột hardcode nông nghiệp bằng cơ chế trích xuất cột động từ `schema.questions` (loại trừ các câu hỏi cấu trúc `note`, `begin_group`, `metadata`).
+   - Tự động fallback phát hiện các key dữ liệu từ `submissions[].data` khi chưa có schema.
+   - Xây dựng dropdown "Cột hiển thị" (`#btn-column-visibility`) hỗ trợ bật/tắt động từng câu hỏi khảo sát và các trường hệ thống (UUID, Tọa độ GPS, Trạng thái, Ngày gửi).
+   - Ô tọa độ GPS đọc thông minh từ `sub.data[col.id]` hoặc `sub.location`, format hiển thị tọa độ xanh lá kèm icon bản đồ `10.7769, 106.7008`.
+   - Hỗ trợ sắp xếp (sort) và tìm kiếm (search) động trên toàn bộ các cột câu hỏi.
+
+9. **`frontend/src/services/api/reportService.ts` & `frontend/src/services/types.ts`:**
+   - Bổ sung phương thức `getExportJob(jobId: string)` gọi endpoint `/api/v1/exports/${jobId}/`.
+
+10. **`frontend/src/components/project-tabs/DownloadsTab.tsx`:**
+    - Triển khai vòng lặp thăm dò (polling) trạng thái tác vụ Celery với chu kỳ 800ms, cập nhật progress bar động từ 15% -> 45% -> 85% -> 100%.
+    - Khi Celery hoàn tất (`status === 'completed'`), cập nhật danh sách lịch sử với `downloadUrl` chuẩn xác từ backend.
+    - Hàm tải tệp `handleDownloadFile`:
+      - Chuẩn hóa URL tương đối qua Nginx `/api/v1/projects/${project.id}/exports/${job.id}/download/`.
+      - Gửi kèm Bearer token qua header Authorization.
+      - Chuyển phản hồi thành Blob, kiểm tra kích thước `blob.size > 0`.
+      - Kích hoạt sự kiện tải tệp thật của trình duyệt qua `<a download>`.
+      - Chỉ hiển thị toast thành công khi tệp đã được tải thực tế; hiển thị toast lỗi chi tiết nếu thất bại.
+
+11. **`frontend/src/routes/AppRoutes.tsx`:**
+    - Khai báo route công khai `/survey/:id` song song với `/forms/:id/fill`.
+
+### B. Sửa đổi Backend
+
+- **`backend/apps/submissions/views.py`:**
+  - Tại `SubmissionListCreateView.post`, sửa lỗi xử lý người dùng ẩn danh:
+    ```python
+    user = request.user if request.user.is_authenticated else None
+    ...
+    SubmissionRevision.objects.create(
+        submission=submission, revision_number=1, answers_snapshot=answers,
+        location_snapshot=location, changed_by=user, changes={'created': True}
+    )
+    AuditEvent.log(user=user, action='CREATE_SUBMISSION', resource_type='Submission',
+                   resource_id=submission.id, request=request, project=project, organization=project.organization)
+    ```
+  - Loại bỏ hoàn toàn lỗi gán `AnonymousUser` vào trường ForeignKey của Django, giúp phiếu khảo sát công khai được lưu trữ an toàn vào database.
+
+---
+
+## 3. BẰNG CHỨNG KIỂM THỬ THỰC TẾ RUNTIME (E2E PLAYWRIGHT)
+
+Tất cả 4 kịch bản đã được kiểm thử tự động toàn diện qua Playwright test runner (`frontend/tests/test_gps_table_export_e2e.mjs`) kết nối trực tiếp môi trường Docker `http://localhost`:
+
+```
+==============================================================================
+ MUNASHI TOOLBOX — REAL E2E ACCEPTANCE TEST
+ BUGS: GPS MAP PIN, GEOLOCATION SUBMISSION, DYNAMIC DATA TABLE, FILE EXPORT
+==============================================================================
+
+[*] Step 0: Super Admin API Authentication...
+✅ Super Admin API token retrieved successfully.
+
+[*] Step 1: Creating a dedicated Project with dynamic schema & required geopoint...
+✅ Project created: "Khảo sát Hạ tầng & GPS Thực địa 1793551129992" (ID: prj-67eccd5d1ce9, Slug: undefined)
+[*] Step 2: Updating & Deploying FormAsset with dynamic questions (site_name, facility_type, site_gps)...
+✅ FormAsset deployed successfully (Version: v1.0.0).
+
+------------------------------------------------------------------------------
+ SCENARIO 01 & 02: GPS CAPTURE, MAP STABILITY, REVIEW & SUBMISSION
+------------------------------------------------------------------------------
+[*] Navigating to Public Survey URL: http://localhost/survey/prj-67eccd5d1ce9
+[*] Filling Question 1: site_name...
+[*] Selecting Question 2: facility_type = solar...
+[*] Capturing GPS on Question 3: site_gps...
+[*] Verifying GPS coordinates and quality badge...
+✅ PASS: GPS captured. Quality badge: "● Tốt (Đạt chuẩn)"
+[*] Checking Leaflet Map and SVG Pin Anchor...
+✅ PASS: Bug 01 fixed — Pin anchor is cleanly positioned without double-transform lag.
+[*] Opening Review Screen...
+[*] Checking Review Screen for site_gps coordinate display...
+[*] Review Row site_gps: Tọa độ GPS điểm khảo sát thực địa*
+10.776889, 106.700806 (±9m)
+✅ PASS: Bug 02 fixed — Geopoint displayed with full coordinates in Review Screen, form is marked valid.
+[*] Submitting survey form...
+[*] Waiting for submission success screen...
+✅ PASS: Survey submitted successfully with real GPS payload.
+
+------------------------------------------------------------------------------
+ SCENARIO 03: VERIFYING DYNAMIC DATA TABLE COLUMNS & GPS RENDERING
+------------------------------------------------------------------------------
+[*] Logging into Admin Dashboard...
+[*] Opening Project Detail: /projects/prj-67eccd5d1ce9
+[*] Switching to "Dữ liệu" (Data Submissions) tab...
+[*] Table Headers Rendered: [
+  '',
+  'Mã phiếu (UUID)',
+  'Tên trạm quan trắc thực địa',
+  'Loại hình trạm kỹ thuật',
+  'Tọa độ GPS điểm khảo sát thực địa',
+  'Công suất thiết kế (kW)',
+  'Tọa độ GPS',
+  'Trạng thái thẩm định',
+  'Ngày gửi',
+  'Thao tác'
+]
+✅ PASS: Bug 03 fixed — Table headers are dynamically generated from project schema.
+[*] Checking table row data values...
+[*] First row content summary: 841c392c-1dd0-4971...Trạm Quan trắc Bến Bạch ĐằngTrạm Năng lượng Mặt trời10.7769, 106.7008—10.7769, 106.7008Chờ duyệt (Submitted)23:38:53 1/11/2026
+✅ PASS: Bug 03 fixed — Dynamic table renders accurate GPS coordinates without "—".
+
+------------------------------------------------------------------------------
+ SCENARIO 04: VERIFYING CELERY BACKGROUND EXPORT & REAL FILE DOWNLOAD
+------------------------------------------------------------------------------
+[*] Switching to "Tải về & Xuất" (Downloads) tab...
+[*] Selecting CSV format...
+[*] Triggering Celery Export job via #btn-start-export...
+[*] Polling Celery job progress...
+✅ PASS: Celery background worker finished job, progress reached 100%.
+[*] Clicking "Tải về" button on completed export item...
+✅ PASS: Browser download event captured! File saved to: F:\Toolbox\frontend\tests\downloads\project_export_20261101_163857.csv
+[*] Downloaded File Size: 459 bytes
+[*] Inspecting downloaded CSV content (first 250 characters):
+_id,_uuid,_submitted_at,_validation_status,_latitude,_longitude,deviceid,end,facility_type,site_gps,site_name,start,today
+sub-820c9276824b4f4b,841c392c-1dd0-4971-95cb-d25403b87a55,2026-11-01T16:38:53.329476+00:00,submitted,10.776889,106.700806,web-
+✅ PASS: Bug 04 fixed — Real file download verified with valid bytes and matching survey data.
+
+==============================================================================
+ ALL 4 SCENARIOS PASSED WITH 100% REAL RUNTIME VERIFICATION!
+==============================================================================
+```
+
+---
+
+## 4. XÁC MINH CƠ SỞ DỮ LIỆU POSTGRESQL TRỰC TIẾP
+
+Kiểm tra trực tiếp database PostgreSQL thông qua Django ORM trên container `munashi-backend`:
+
+```python
+>>> from apps.submissions.models import Submission
+>>> s = Submission.objects.filter(project_id='prj-67eccd5d1ce9').first()
+>>> print('UUID:', s.submission_uuid)
+UUID: 841c392c-1dd0-4971-95cb-d25403b87a55
+>>> print('LAT:', s.location.get('latitude'), 'LNG:', s.location.get('longitude'))
+LAT: 10.776889 LNG: 106.700806
+>>> print('SITE_NAME:', s.answers.get('site_name'))
+SITE_NAME: Trạm Quan trắc Bến Bạch Đằng
+>>> print('SITE_GPS:', s.answers.get('site_gps'))
+SITE_GPS: {'accuracy': 9, 'altitude': 740, 'latitude': 10.776889, 'longitude': 106.700806}
+```
+
+Kết quả khẳng định:
+1. Bản ghi được lưu trữ an toàn trong bảng `munashi_submissions`.
+2. Trường `location` mang đầy đủ tọa độ kinh/vĩ độ địa lý thực tế.
+3. Trường `answers` mang chính xác object tọa độ tương ứng với câu hỏi `site_gps`.
+
+---
+
+## 5. ĐÁNH GIÁ VÀ KẾT LUẬN
+
+1. **Bug 01 (GPS Pin Marker):** Marker ghim vị trí đã hoàn toàn cố định vào tọa độ GPS, không còn hiện tượng lệch góc hay trôi dạt khi phóng to/thu nhỏ bản đồ nhờ loại bỏ double-transform và tắt bỏ CSS lag transition.
+2. **Bug 02 (Geopoint Review & Submission):** Tọa độ GPS đã được gắn động theo tên câu hỏi, hiển thị rõ ràng trên màn hình Rà soát, form validation hoạt động chuẩn xác và nút Submit được mở khi đủ dữ liệu.
+3. **Bug 03 (Dynamic Data Table):** Bảng dữ liệu hoàn toàn tương thích với mọi loại schema câu hỏi khảo sát, không còn bị gán cứng câu hỏi nông nghiệp mẫu, cột GPS hiển thị tọa độ kèm icon định vị rõ ràng.
+4. **Bug 04 (Celery Export & File Download):** Tác vụ nền Celery được polling liên tục đến 100%, tệp xuất ra được tải trực tiếp về máy tính người dùng qua luồng nhị phân Blob với dữ liệu thực tế đầy đủ.

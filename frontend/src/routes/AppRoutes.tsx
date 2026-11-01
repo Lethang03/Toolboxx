@@ -43,6 +43,7 @@ export const AppRoutes: React.FC = () => {
 
       {/* Public Survey Collection Form Link (for field enumerators & respondents) */}
       <Route path="/forms/:id/fill" element={<PublicSurveyPage />} />
+      <Route path="/survey/:id" element={<PublicSurveyPage />} />
 
       {/* Main Authenticated App Layout */}
       <Route

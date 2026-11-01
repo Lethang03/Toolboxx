@@ -540,87 +540,121 @@ export const QuestionRenderer: React.FC<QuestionRendererProps> = ({
         )}
 
         {/* GEOPOINT (GPS LOCATION CARD) */}
-        {question.type === 'geopoint' && (
-          <div className="space-y-3">
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center">
-                    <MapPin className="w-4 h-4" />
+        {question.type === 'geopoint' && (() => {
+          const activeLoc = (value && typeof value === 'object' && typeof value.latitude === 'number')
+            ? value
+            : (location && typeof location.latitude === 'number' ? location : null);
+          const acc = activeLoc?.accuracy ?? 0;
+          let qualityText = '● Xuất sắc';
+          let qualityColor = 'text-emerald-700';
+          let accColor = 'text-emerald-600';
+          if (acc <= 5) {
+            qualityText = '● Xuất sắc';
+            qualityColor = 'text-emerald-700';
+            accColor = 'text-emerald-600';
+          } else if (acc <= 15) {
+            qualityText = '● Tốt (Đạt chuẩn)';
+            qualityColor = 'text-teal-700';
+            accColor = 'text-teal-600';
+          } else if (acc <= 50) {
+            qualityText = '● Trung bình';
+            qualityColor = 'text-amber-700';
+            accColor = 'text-amber-600';
+          } else {
+            qualityText = '● Sai số lớn';
+            qualityColor = 'text-rose-700';
+            accColor = 'text-rose-600';
+          }
+
+          return (
+            <div className="space-y-3">
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center">
+                      <MapPin className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h5 className="text-xs font-bold text-slate-900">Tọa độ Vị trí Thực địa (Geopoint)</h5>
+                      <p className="text-[11px] text-slate-500">Độ chính xác yêu cầu dưới 15 mét</p>
+                    </div>
                   </div>
-                  <div>
-                    <h5 className="text-xs font-bold text-slate-900">Tọa độ Vị trí Thực địa (Geopoint)</h5>
-                    <p className="text-[11px] text-slate-500">Độ chính xác yêu cầu dưới 15 mét</p>
-                  </div>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={activeLoc ? 'outline' : 'primary'}
+                    isLoading={isLocating}
+                    onClick={onCaptureGps}
+                    leftIcon={activeLoc ? <RefreshCw className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />}
+                  >
+                    {activeLoc ? 'Làm mới GPS' : 'Lấy tọa độ GPS'}
+                  </Button>
                 </div>
 
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={location ? 'outline' : 'primary'}
-                  isLoading={isLocating}
-                  onClick={onCaptureGps}
-                  leftIcon={location ? <RefreshCw className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />}
-                >
-                  {location ? 'Làm mới GPS' : 'Lấy tọa độ GPS'}
-                </Button>
+                {activeLoc ? (
+                  <div className="space-y-2 pt-2 border-t border-slate-200">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                      <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-mono block">VĨ ĐỘ (LAT)</span>
+                        <strong className="text-slate-900 font-mono text-sm">{activeLoc.latitude.toFixed(6)}</strong>
+                      </div>
+                      <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-mono block">KINH ĐỘ (LNG)</span>
+                        <strong className="text-slate-900 font-mono text-sm">{activeLoc.longitude.toFixed(6)}</strong>
+                      </div>
+                      <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-mono block">ĐỘ CHÍNH XÁC</span>
+                        <strong className={`font-mono text-sm ${accColor}`}>
+                          ±{acc}m
+                        </strong>
+                      </div>
+                      <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-mono block">CHẤT LƯỢNG</span>
+                        <span className={`inline-block font-bold text-[11px] ${qualityColor}`}>
+                          {qualityText}
+                        </span>
+                      </div>
+                    </div>
+
+                    {acc > 15 && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Cảnh báo: Sai số GPS hiện tại (±{acc}m) vượt mức khuyến nghị 15m. Vui lòng di chuyển ra vị trí thông thoáng và bấm <strong>"Làm mới GPS"</strong> để có tọa độ chuẩn hơn.</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>Đã ghi nhận tọa độ GPS: {activeLoc.latitude.toFixed(5)}, {activeLoc.longitude.toFixed(5)}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowGpsMap(!showGpsMap)}
+                        className="text-primary-700 hover:text-primary-900 font-semibold text-[11px] underline"
+                      >
+                        {showGpsMap ? 'Ẩn bản đồ' : 'Xem trên bản đồ'}
+                      </button>
+                    </div>
+
+                    {showGpsMap && (
+                      <GpsMapPreview
+                        latitude={activeLoc.latitude}
+                        longitude={activeLoc.longitude}
+                        accuracy={activeLoc.accuracy}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center py-4 text-xs text-slate-500 bg-white rounded-lg border border-dashed border-slate-300">
+                    Chưa có tọa độ GPS. Hãy bấm nút <strong>"Lấy tọa độ GPS"</strong> để kích hoạt định vị.
+                  </div>
+                )}
               </div>
-
-              {location ? (
-                <div className="space-y-2 pt-2 border-t border-slate-200">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-400 font-mono block">VĨ ĐỘ (LAT)</span>
-                      <strong className="text-slate-900 font-mono text-sm">{location.latitude.toFixed(6)}</strong>
-                    </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-400 font-mono block">KINH ĐỘ (LNG)</span>
-                      <strong className="text-slate-900 font-mono text-sm">{location.longitude.toFixed(6)}</strong>
-                    </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-400 font-mono block">ĐỘ CHÍNH XÁC</span>
-                      <strong className={`font-mono text-sm ${location.accuracy <= 5 ? 'text-emerald-600' : location.accuracy <= 15 ? 'text-amber-600' : 'text-rose-600'}`}>
-                        ±{location.accuracy}m
-                      </strong>
-                    </div>
-                    <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-400 font-mono block">CHẤT LƯỢNG</span>
-                      <span className={`inline-block font-bold text-[11px] ${location.accuracy <= 5 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                        {location.accuracy <= 5 ? '● Xuất sắc' : '● Tốt'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg flex-wrap">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Đã ghi nhận tọa độ GPS: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowGpsMap(!showGpsMap)}
-                      className="text-primary-700 hover:text-primary-900 font-semibold text-[11px] underline"
-                    >
-                      {showGpsMap ? 'Ẩn bản đồ' : 'Xem trên bản đồ'}
-                    </button>
-                  </div>
-
-                  {showGpsMap && (
-                    <GpsMapPreview
-                      latitude={location.latitude}
-                      longitude={location.longitude}
-                      accuracy={location.accuracy}
-                    />
-                  )}
-                </div>
-              ) : (
-                <div className="text-center py-4 text-xs text-slate-500 bg-white rounded-lg border border-dashed border-slate-300">
-                  Chưa có tọa độ GPS. Hãy bấm nút <strong>"Lấy tọa độ GPS"</strong> để kích hoạt định vị.
-                </div>
-              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* IMAGE UPLOAD */}
         {question.type === 'image' && (

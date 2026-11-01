@@ -176,7 +176,7 @@ export const ProjectDetailPage: React.FC = () => {
         />
       )}
 
-      {activeTab === 'data' && <DataSubmissionsTab project={project} />}
+      {activeTab === 'data' && <DataSubmissionsTab project={project} schema={schema} />}
 
       {activeTab === 'map' && <MapViewTab project={project} />}
 

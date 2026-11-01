@@ -69,6 +69,12 @@
   background: transparent !important;
   border: none !important;
 }
+.custom-leaflet-marker,
+.custom-leaflet-marker *,
+.leaflet-pin-no-lag,
+.leaflet-pin-no-lag * {
+  transition: none !important;
+}
 
 /* MapLibre GL Popup & Marker Styles */
 .maplibregl-popup {

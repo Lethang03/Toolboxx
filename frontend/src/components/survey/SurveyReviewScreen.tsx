@@ -33,9 +33,14 @@ export const SurveyReviewScreen: React.FC<SurveyReviewScreenProps> = ({
   for (const q of schema.questions) {
     if (!evaluateRelevant(q.relevant, answers)) continue;
     if (q.required) {
-      if (q.type === 'geopoint' && !location) {
-        missingRequiredQuestions.push(q);
-      } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null) {
+      if (q.type === 'geopoint') {
+        const val = answers[q.name];
+        const hasGps = (val && typeof val === 'object' && typeof val.latitude === 'number') ||
+                       (location && typeof location.latitude === 'number');
+        if (!hasGps) {
+          missingRequiredQuestions.push(q);
+        }
+      } else if (answers[q.name] === undefined || answers[q.name] === '' || answers[q.name] === null || (Array.isArray(answers[q.name]) && answers[q.name].length === 0)) {
         missingRequiredQuestions.push(q);
       }
     }
@@ -45,15 +50,22 @@ export const SurveyReviewScreen: React.FC<SurveyReviewScreenProps> = ({
 
   // Helper to format answer representation
   const formatAnswerValue = (q: Question, val: any) => {
+    if (q.type === 'geopoint') {
+      const loc = (val && typeof val === 'object' && typeof val.latitude === 'number')
+        ? val
+        : (location && typeof location.latitude === 'number' ? location : null);
+      if (loc && loc.latitude !== undefined && loc.longitude !== undefined) {
+        return (
+          <span className="font-mono text-emerald-700 font-semibold flex items-center gap-1">
+            <MapPin className="w-3.5 h-3.5 text-emerald-600 inline shrink-0" />
+            <span>{Number(loc.latitude).toFixed(6)}, {Number(loc.longitude).toFixed(6)} (±{loc.accuracy ?? 5}m)</span>
+          </span>
+        );
+      }
+      return <span className="text-slate-400 italic">Chưa ghi nhận GPS</span>;
+    }
     if (val === undefined || val === null || val === '') {
       return <span className="text-slate-400 italic">Chưa trả lời</span>;
-    }
-    if (q.type === 'geopoint' && location) {
-      return (
-        <span className="font-mono text-emerald-700">
-          📍 {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} (±{location.accuracy}m)
-        </span>
-      );
     }
     if (q.type === 'select_one' && q.choiceListName) {
       const opts = schema.choiceLists[q.choiceListName] || [];
@@ -152,13 +164,21 @@ export const SurveyReviewScreen: React.FC<SurveyReviewScreenProps> = ({
               <div className="divide-y divide-slate-100">
                 {activeQuestions.map(q => {
                   const val = answers[q.name];
+                  const hasGps = (val && typeof val === 'object' && typeof val.latitude === 'number') ||
+                                 (location && typeof location.latitude === 'number');
                   const isMissing = q.required && (
-                    q.type === 'geopoint' ? !location : (val === undefined || val === '' || val === null)
+                    q.type === 'geopoint' ? !hasGps : (val === undefined || val === '' || val === null || (Array.isArray(val) && val.length === 0))
                   );
                   const qLabel = displayLang === 'en' && q.label.en ? q.label.en : q.label.vi;
 
                   return (
-                    <div key={q.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
+                    <div
+                      key={q.id}
+                      id={`review-row-${q.name}`}
+                      className={`px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs ${
+                        isMissing ? 'bg-rose-50/50' : ''
+                      }`}
+                    >
                       <div className="sm:w-1/2">
                         <span className="font-semibold text-slate-800">
                           {qLabel}

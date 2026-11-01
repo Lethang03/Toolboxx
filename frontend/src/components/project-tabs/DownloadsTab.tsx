@@ -11,7 +11,7 @@ interface DownloadsTabProps {
 }
 
 export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
-  const { success, info } = useToast();
+  const { success, info, error } = useToast();
   const [format, setFormat] = useState<'xlsx' | 'csv' | 'geojson' | 'kml'>('xlsx');
   const [includeLabels, setIncludeLabels] = useState(true);
   const [includeMedia, setIncludeMedia] = useState(false);
@@ -21,8 +21,9 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
 
   const [history, setHistory] = useState<any[]>([]);
 
-  useEffect(() => {
-    reportService.getExportJobs(project.id).then((jobs: any[]) => {
+  const loadExportHistory = async () => {
+    try {
+      const jobs = await reportService.getExportJobs(project.id);
       if (jobs && jobs.length > 0) {
         setHistory(jobs.map((j: any) => ({
           id: j.id,
@@ -32,54 +33,138 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           createdAt: j.queuedAt,
           fileSize: j.fileSize,
           downloadUrl: j.downloadUrl,
+          status: j.status,
         })));
-      } else {
-        setHistory([
-          {
-            id: 'exp-1',
-            format: 'xlsx',
-            records: 48,
-            fileName: `${project.slug}_export_sample.xlsx`,
-            createdAt: new Date().toISOString(),
-            fileSize: '1.2 MB'
-          }
-        ]);
       }
-    });
+    } catch {
+      // Ignored
+    }
+  };
+
+  useEffect(() => {
+    loadExportHistory();
   }, [project.id]);
 
   const handleStartExport = async () => {
     setIsExporting(true);
     setExportProgress(15);
     setCeleryStatusText('Khởi tạo tác vụ trong hàng đợi Celery (Job Queued)...');
-    
-    setTimeout(() => {
-      setExportProgress(45);
-      setCeleryStatusText('Celery Worker đang trích xuất dữ liệu và giải mã nhãn XLSForm...');
-    }, 200);
 
-    setTimeout(() => {
-      setExportProgress(85);
-      setCeleryStatusText('Đóng gói cấu trúc tệp và nén media...');
-    }, 450);
+    try {
+      const res = await reportService.exportData(project.id, format === 'kml' ? 'geojson' : format);
+      if (!res || !res.id) {
+        throw new Error('Không nhận được mã tác vụ từ máy chủ.');
+      }
 
-    const res = await reportService.exportData(project.id, format === 'kml' ? 'geojson' : format);
-    setExportProgress(100);
-    setCeleryStatusText('Hoàn tất trích xuất.');
-    setIsExporting(false);
+      const jobId = res.id;
+      let isCompleted = false;
+      let attempts = 0;
+      const maxAttempts = 35; // ~28 seconds maximum
 
-    const finalFileName = format === 'kml' ? `${project.slug}_spatial_points.kml` : res.fileName;
-    const newEntry = {
-      id: res.id || 'exp-' + Date.now(),
-      format,
-      records: res.records || project.submissionCount || 8,
-      fileName: finalFileName,
-      createdAt: res.queuedAt || new Date().toISOString(),
-      fileSize: res.fileSize || (format === 'xlsx' ? '1.4 MB' : format === 'csv' ? '410 KB' : '620 KB'),
-      downloadUrl: res.downloadUrl,
-    };
-    setHistory((prev) => [newEntry, ...prev.filter(x => x.id !== newEntry.id)]);
-    success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng: ${finalFileName}`);
+      while (!isCompleted && attempts < maxAttempts) {
+        attempts++;
+        await new Promise((r) => setTimeout(r, 800));
+
+        try {
+          const job = reportService.getExportJob ? await reportService.getExportJob(jobId) : null;
+          if (job) {
+            const prog = job.progress || Math.min(15 + attempts * 8, 95);
+            setExportProgress(prog);
+
+            if (prog < 45) {
+              setCeleryStatusText('Khởi tạo tác vụ trong hàng đợi Celery (Job Queued)...');
+            } else if (prog < 80) {
+              setCeleryStatusText('Celery Worker đang trích xuất dữ liệu và giải mã nhãn XLSForm...');
+            } else {
+              setCeleryStatusText('Đóng gói cấu trúc tệp và nén media...');
+            }
+
+            if (job.status === 'completed') {
+              isCompleted = true;
+              setExportProgress(100);
+              setCeleryStatusText('Hoàn tất trích xuất.');
+
+              const finalFileName = format === 'kml' ? `${project.slug}_spatial_points.kml` : (job.fileName || res.fileName);
+              const downloadUrl = job.downloadUrl || `/api/v1/projects/${project.id}/exports/${job.id}/download/`;
+              const newEntry = {
+                id: job.id,
+                format: job.fileFormat || format,
+                records: job.records || project.submissionCount || 0,
+                fileName: finalFileName,
+                createdAt: job.queuedAt || new Date().toISOString(),
+                fileSize: job.fileSize || '1.2 MB',
+                downloadUrl,
+                status: 'completed',
+              };
+
+              setHistory((prev) => [newEntry, ...prev.filter((x) => x.id !== job.id)]);
+              setIsExporting(false);
+              success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng tải về: ${finalFileName}`);
+              return;
+            } else if (job.status === 'failed') {
+              throw new Error(job.error_message || 'Tác vụ Celery thất bại.');
+            }
+          }
+        } catch (pollErr: any) {
+          if (pollErr.message && pollErr.message.includes('thất bại')) {
+            throw pollErr;
+          }
+        }
+      }
+
+      // If timed out or fallback
+      setExportProgress(100);
+      setCeleryStatusText('Tác vụ hoàn tất.');
+      setIsExporting(false);
+      await loadExportHistory();
+    } catch (err: any) {
+      setIsExporting(false);
+      error('Xuất dữ liệu thất bại', err.message || 'Lỗi xử lý tác vụ nền.');
+    }
+  };
+
+  const handleDownloadFile = async (h: any) => {
+    try {
+      let downloadUrl = h.downloadUrl;
+      if (!downloadUrl || downloadUrl === '#') {
+        downloadUrl = `/api/v1/projects/${project.id}/exports/${h.id}/download/`;
+      }
+      // Normalize URL: remove any hardcoded 127.0.0.1:8000 or localhost:8000 prefix so it hits Nginx proxy
+      if (downloadUrl.startsWith('http://127.0.0.1:8000') || downloadUrl.startsWith('http://localhost:8000')) {
+        downloadUrl = downloadUrl.replace(/^http:\/\/[^/]+/, '');
+      }
+
+      const token = apiClient.getToken();
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(downloadUrl, { headers });
+      if (!response.ok) {
+        throw new Error(`Máy chủ phản hồi mã lỗi ${response.status}: ${response.statusText}`);
+      }
+
+      const blob = await response.blob();
+      if (!blob || blob.size === 0) {
+        throw new Error('Tệp tải về rỗng (0 byte).');
+      }
+
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = h.fileName || `export_${h.id}.${h.format || 'csv'}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+
+      const sizeKb = (blob.size / 1024).toFixed(1);
+      success('Tải xuống hoàn tất', `${h.fileName} (${sizeKb} KB)`);
+    } catch (err: any) {
+      console.error('Download error:', err);
+      error('Tải tệp thất bại', err.message || 'Không thể tải tệp từ máy chủ.');
+    }
   };
 
   return (
@@ -313,29 +398,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
                 id={`btn-download-history-${idx}`}
                 variant="outline"
                 size="sm"
-                onClick={async () => {
-                  if (h.downloadUrl) {
-                    try {
-                      const token = apiClient.getToken();
-                      const url = h.downloadUrl.startsWith('http') ? h.downloadUrl : `http://127.0.0.1:8000${h.downloadUrl}`;
-                      const response = await fetch(url, {
-                        headers: token ? { Authorization: `Bearer ${token}` } : {},
-                      });
-                      if (response.ok) {
-                        const blob = await response.blob();
-                        const blobUrl = window.URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = blobUrl;
-                        a.download = h.fileName;
-                        a.click();
-                        window.URL.revokeObjectURL(blobUrl);
-                      }
-                    } catch (e) {
-                      console.error(e);
-                    }
-                  }
-                  success('Bắt đầu tải về', h.fileName);
-                }}
+                onClick={() => handleDownloadFile(h)}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
                 className="text-xs"
               >

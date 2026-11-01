@@ -860,6 +860,10 @@ export const mockReportService: IReportService = {
   async getExportJobs(projectId: string): Promise<any[]> {
     await delay(100);
     return [];
+  },
+  async getExportJob(jobId: string): Promise<any> {
+    await delay(100);
+    return { id: jobId, status: 'completed', progress: 100, downloadUrl: '#' };
   }
 };
 
