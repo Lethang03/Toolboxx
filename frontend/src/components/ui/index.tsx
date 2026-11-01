@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, X, Inbox } from 'lucide-react';
 
 // ==============================================================================
 // REUSABLE UI PRIMITIVES
@@ -24,20 +24,20 @@ export const Button: React.FC<ButtonProps> = ({
   disabled,
   ...props
 }) => {
-  const base = 'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
+  const base = 'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer select-none';
 
   const variants = {
-    primary: 'bg-primary-600 hover:bg-primary-700 text-white focus:ring-primary-500 shadow-sm shadow-primary-500/20',
-    secondary: 'bg-slate-800 hover:bg-slate-900 text-white focus:ring-slate-700 shadow-sm',
-    outline: 'border border-slate-300 hover:bg-slate-100 text-slate-700 focus:ring-slate-400 bg-white',
+    primary: 'bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white focus:ring-teal-500 shadow-sm shadow-teal-700/20 border border-teal-500/20',
+    secondary: 'bg-slate-900 hover:bg-slate-800 text-white focus:ring-slate-700 shadow-sm border border-slate-700/40',
+    outline: 'border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 focus:ring-teal-500 bg-white shadow-xs',
     danger: 'bg-rose-600 hover:bg-rose-700 text-white focus:ring-rose-500 shadow-sm shadow-rose-500/20',
     ghost: 'hover:bg-slate-100 text-slate-600 hover:text-slate-900 focus:ring-slate-300',
   };
 
   const sizes = {
-    sm: 'text-xs px-2.5 py-1.5 gap-1.5',
-    md: 'text-sm px-4 py-2 gap-2',
-    lg: 'text-base px-5 py-2.5 gap-2.5',
+    sm: 'text-xs px-3 py-1.5 gap-1.5 font-medium',
+    md: 'text-sm px-4 py-2 gap-2 font-medium',
+    lg: 'text-base px-5 py-2.5 gap-2.5 font-semibold',
   };
 
   return (
@@ -67,23 +67,96 @@ interface BadgeProps {
 
 export const Badge: React.FC<BadgeProps> = ({ id, children, variant = 'neutral', size = 'sm', className = '' }) => {
   const variants = {
-    primary: 'bg-primary-50 text-primary-700 border-primary-200',
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border-amber-200',
-    danger: 'bg-rose-50 text-rose-700 border-rose-200',
-    info: 'bg-sky-50 text-sky-700 border-sky-200',
-    neutral: 'bg-slate-100 text-slate-700 border-slate-200',
+    primary: 'bg-teal-50 text-teal-700 border-teal-200/80',
+    success: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    warning: 'bg-amber-50 text-amber-700 border-amber-200/80',
+    danger: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    info: 'bg-sky-50 text-sky-700 border-sky-200/80',
+    neutral: 'bg-slate-100 text-slate-700 border-slate-200/80',
   };
 
   const sizes = {
-    sm: 'text-xs px-2 py-0.5',
-    md: 'text-sm px-2.5 py-1',
+    sm: 'text-[11px] px-2 py-0.5 rounded-full font-medium',
+    md: 'text-xs px-2.5 py-1 rounded-full font-medium',
   };
 
   return (
-    <span id={id} className={`inline-flex items-center font-medium rounded-md border ${variants[variant]} ${sizes[size]} ${className}`}>
+    <span id={id} className={`inline-flex items-center gap-1 border ${variants[variant]} ${sizes[size]} ${className}`}>
       {children}
     </span>
+  );
+};
+
+// ------------------------------------------------------------------------------
+// SKELETON
+// ------------------------------------------------------------------------------
+
+export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => {
+  return (
+    <div className={`animate-pulse bg-slate-200/80 rounded-lg ${className}`} />
+  );
+};
+
+// ------------------------------------------------------------------------------
+// EMPTY STATE
+// ------------------------------------------------------------------------------
+
+interface EmptyStateProps {
+  icon?: React.ReactNode;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  className?: string;
+}
+
+export const EmptyState: React.FC<EmptyStateProps> = ({
+  icon,
+  title,
+  description,
+  action,
+  className = '',
+}) => {
+  return (
+    <div className={`flex flex-col items-center justify-center text-center p-8 sm:p-12 bg-white rounded-2xl border border-dashed border-slate-300 ${className}`}>
+      <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3.5">
+        {icon || <Inbox className="w-6 h-6" />}
+      </div>
+      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+      {description && (
+        <p className="text-xs text-slate-500 max-w-sm mt-1">{description}</p>
+      )}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+};
+
+// ------------------------------------------------------------------------------
+// CARD
+// ------------------------------------------------------------------------------
+
+export const Card: React.FC<{
+  children: React.ReactNode;
+  className?: string;
+  id?: string;
+  onClick?: () => void;
+  hover?: boolean;
+}> = ({
+  children,
+  className = '',
+  id,
+  onClick,
+  hover = false,
+}) => {
+  return (
+    <div
+      id={id}
+      onClick={onClick}
+      className={`bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 ${
+        hover ? 'hover:shadow-md hover:border-slate-300 transition-all duration-200' : ''
+      } ${className}`}
+    >
+      {children}
+    </div>
   );
 };
 
@@ -210,23 +283,6 @@ export const Drawer: React.FC<DrawerProps> = ({
           <div className="flex-1 overflow-y-auto p-6">{children}</div>
         </div>
       </div>
-    </div>
-  );
-};
-
-// ------------------------------------------------------------------------------
-// CARD
-// ------------------------------------------------------------------------------
-
-export const Card: React.FC<{ children: React.ReactNode; className?: string; id?: string; onClick?: () => void }> = ({
-  children,
-  className = '',
-  id,
-  onClick,
-}) => {
-  return (
-    <div id={id} onClick={onClick} className={`bg-white rounded-xl border border-slate-200 shadow-sm p-5 ${className}`}>
-      {children}
     </div>
   );
 };

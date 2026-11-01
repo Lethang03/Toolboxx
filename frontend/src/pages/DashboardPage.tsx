@@ -102,80 +102,88 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Banner / Welcome */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-primary-900 to-slate-900 rounded-2xl p-6 text-white shadow-md">
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-primary-300">
-            Hệ thống Quản trị Khảo sát Munashi
-          </span>
-          <h1 className="text-2xl font-bold mt-1 tracking-tight">
-            Xin chào, {user?.fullName || 'Quản trị viên'}
-          </h1>
-          <p className="text-xs text-slate-300 mt-1 max-w-xl">
-            Tổ chức đang hoạt động: <strong className="text-white">{currentOrg?.name}</strong>. Quản lý biểu mẫu, thu thập dữ liệu hiện trường và phân tích báo cáo thống kê.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button
-            variant="primary"
-            onClick={() => setIsCreateModalOpen(true)}
-            leftIcon={<Plus className="w-4 h-4" />}
-            className="bg-primary-500 hover:bg-primary-400 text-white shadow-lg"
-          >
-            Tạo dự án mới
-          </Button>
+      <div className="relative overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-teal-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800/80">
+        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/20 text-[11px] font-semibold tracking-wider uppercase">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse"></span>
+              Bảng điều khiển khảo sát thực địa
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              Xin chào, {user?.fullName || 'Quản trị viên'}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-300 max-w-xl font-normal leading-relaxed">
+              Tổ chức đang hoạt động: <strong className="text-teal-300 font-semibold">{currentOrg?.name}</strong>. Quản trị toàn diện vòng đời biểu mẫu khảo sát, dữ liệu không gian PostGIS và xử lý xuất báo cáo.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 flex-shrink-0">
+            <Button
+              variant="primary"
+              onClick={() => setIsCreateModalOpen(true)}
+              leftIcon={<Plus className="w-4 h-4" />}
+              className="py-2.5 px-5 text-sm font-semibold shadow-lg shadow-teal-700/30"
+            >
+              Tạo dự án mới
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* Summary Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <Card hover className="flex items-center gap-4">
+          <div className="w-13 h-13 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center flex-shrink-0 border border-teal-100 shadow-xs">
             <FolderKanban className="w-6 h-6" />
           </div>
           <div>
             <div className="text-xs text-slate-500 font-medium">Tổng số Dự án</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{projects.length}</div>
+            <div className="text-2xl font-black text-slate-900 mt-0.5 tracking-tight">{projects.length}</div>
+            <div className="text-[10px] text-teal-600 font-medium mt-0.5">Tổ chức hiện tại</div>
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+        <Card hover className="flex items-center gap-4">
+          <div className="w-13 h-13 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0 border border-emerald-100 shadow-xs">
             <FileSpreadsheet className="w-6 h-6" />
           </div>
           <div>
             <div className="text-xs text-slate-500 font-medium">Phiếu đã thu thập</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{totalSubmissions}</div>
+            <div className="text-2xl font-black text-slate-900 mt-0.5 tracking-tight">{totalSubmissions}</div>
+            <div className="text-[10px] text-emerald-600 font-medium mt-0.5">Dữ liệu thực tế</div>
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+        <Card hover className="flex items-center gap-4">
+          <div className="w-13 h-13 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center flex-shrink-0 border border-sky-100 shadow-xs">
             <Users className="w-6 h-6" />
           </div>
           <div>
             <div className="text-xs text-slate-500 font-medium">Thành viên tham gia</div>
-            <div className="text-2xl font-bold text-slate-900 mt-0.5">{currentOrg?.memberCount || 3}</div>
+            <div className="text-2xl font-black text-slate-900 mt-0.5 tracking-tight">{currentOrg?.memberCount || 3}</div>
+            <div className="text-[10px] text-sky-600 font-medium mt-0.5">Phân quyền RBAC</div>
           </div>
         </Card>
 
-        <Card className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+        <Card hover className="flex items-center gap-4">
+          <div className="w-13 h-13 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0 border border-emerald-100 shadow-xs">
             <CheckCircle2 className="w-6 h-6" />
           </div>
           <div>
             <div className="text-xs text-slate-500 font-medium">Trạng thái OpenRosa</div>
-            <div className="text-xs font-bold text-emerald-600 mt-1 uppercase flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              Đồng bộ Sẵn sàng
+            <div className="text-xs font-bold text-emerald-600 mt-1 uppercase flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Sẵn sàng đồng bộ
             </div>
+            <div className="text-[10px] text-slate-400 mt-0.5">KoboCollect / ODK</div>
           </div>
         </Card>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs">
         {/* Status Filter Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           {[
             { label: 'Tất cả dự án', value: 'all' },
             { label: 'Đang hoạt động', value: 'deployed' },
@@ -185,10 +193,10 @@ export const DashboardPage: React.FC = () => {
             <button
               key={tab.value}
               onClick={() => setFilterStatus(tab.value)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 cursor-pointer ${
                 filterStatus === tab.value
                   ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
               {tab.label}
@@ -197,14 +205,14 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Search Input */}
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
           <input
             type="text"
-            placeholder="Tìm kiếm dự án..."
+            placeholder="Tìm kiếm dự án theo tên..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-primary-500 focus:bg-white"
+            className="w-full pl-9.5 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-teal-500 focus:bg-white focus:border-teal-500 transition"
           />
         </div>
       </div>
@@ -214,11 +222,11 @@ export const DashboardPage: React.FC = () => {
         {projects.map((proj) => (
           <div
             key={proj.id}
-            className="bg-white rounded-xl border border-slate-200 hover:border-slate-300 shadow-xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group"
+            className="bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between overflow-hidden group"
           >
-            <div className="p-5">
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center flex-shrink-0">
+            <div className="p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3 mb-3.5">
+                <div className="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center flex-shrink-0 group-hover:bg-teal-50 transition">
                   {getSectorIcon(proj.sector)}
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -231,13 +239,14 @@ export const DashboardPage: React.FC = () => {
                         : 'neutral'
                     }
                   >
+                    {proj.status === 'deployed' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block mr-1"></span>}
                     {proj.status === 'deployed'
                       ? 'Đang chạy'
                       : proj.status === 'draft'
                       ? 'Bản nháp'
                       : 'Lưu trữ'}
                   </Badge>
-                  <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60">
                     {proj.formVersion}
                   </span>
                 </div>
@@ -245,34 +254,34 @@ export const DashboardPage: React.FC = () => {
 
               <h3 
                 onClick={() => navigate(`/projects/${proj.id}`)}
-                className="text-base font-bold text-slate-900 group-hover:text-primary-600 cursor-pointer line-clamp-1 transition"
+                className="text-base font-bold text-slate-900 group-hover:text-teal-600 cursor-pointer line-clamp-1 transition"
               >
                 {proj.title}
               </h3>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+              <p className="text-xs text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">
                 {proj.description || 'Chưa có mô tả chi tiết cho dự án này.'}
               </p>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                <span className="font-semibold text-slate-800">
-                  {proj.submissionCount} <span className="font-normal text-slate-500">phiếu</span>
+              <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span className="font-bold text-slate-800">
+                  {proj.submissionCount} <span className="font-normal text-slate-500">phiếu thu thập</span>
                 </span>
                 <span className="text-[11px] text-slate-400 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
                   {proj.lastSubmissionAt
                     ? new Date(proj.lastSubmissionAt).toLocaleDateString('vi-VN')
-                    : 'Chưa có gửi'}
+                    : 'Chưa có dữ liệu'}
                 </span>
               </div>
             </div>
 
             {/* Bottom Actions Bar */}
-            <div className="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div className="bg-slate-50/70 px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => navigate(`/projects/${proj.id}`)}
-                className="flex-1 text-xs"
+                className="flex-1 text-xs py-1.5 rounded-xl font-medium"
               >
                 Quản lý dự án
               </Button>
@@ -281,7 +290,7 @@ export const DashboardPage: React.FC = () => {
                   variant="primary"
                   size="sm"
                   onClick={() => window.open(`/forms/${proj.id}/fill`, '_blank')}
-                  className="text-xs"
+                  className="text-xs px-2.5 py-1.5 rounded-xl"
                   title="Mở link điền phiếu khảo sát"
                 >
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -293,7 +302,7 @@ export const DashboardPage: React.FC = () => {
                   setCloneTitle(`${proj.title} (Bản sao)`);
                   setIsCloneModalOpen(true);
                 }}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition"
+                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/80 rounded-xl transition cursor-pointer"
                 title="Sao chép dự án"
               >
                 <Copy className="w-4 h-4" />
