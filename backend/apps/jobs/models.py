@@ -64,3 +64,4 @@ class BackgroundJob(models.Model):
 
     def __str__(self):
         return f"{self.job_type} [{self.id}]: {self.status} ({self.progress}%)"
+

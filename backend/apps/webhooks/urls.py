@@ -15,3 +15,4 @@ urlpatterns = [
     path('webhooks/<str:pk>/test/', WebhookTestView.as_view(), name='webhook_test'),
     path('webhooks/deliveries/<str:pk>/retry/', WebhookDeliveryRetryView.as_view(), name='webhook_delivery_retry'),
 ]
+

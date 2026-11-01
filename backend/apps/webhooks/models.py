@@ -106,3 +106,4 @@ class WebhookAttempt(models.Model):
 
     def __str__(self):
         return f"Attempt #{self.attempt_number} on {self.delivery_id}: {self.response_code or self.error}"
+

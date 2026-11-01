@@ -49,3 +49,4 @@ def verify_signature(secret: str, header_val: str, payload_bytes: bytes, toleran
     signed_payload = f"{timestamp_str}.".encode('utf-8') + payload_bytes
     expected_sig = hmac.new(secret.encode('utf-8'), signed_payload, hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature, expected_sig)
+
