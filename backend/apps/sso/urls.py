@@ -10,3 +10,4 @@ urlpatterns = [
     path('sso/initiate/', SsoInitiateAPIView.as_view(), name='sso-initiate'),
     path('sso/callback/', SsoCallbackAPIView.as_view(), name='sso-callback'),
 ]
+

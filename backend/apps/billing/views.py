@@ -194,3 +194,4 @@ class OrganizationAlertConfigAPIView(APIView):
             'threshold_percent': threshold,
             'alert_email': alert_email,
         }, status=status.HTTP_200_OK)
+

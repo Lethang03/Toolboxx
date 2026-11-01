@@ -229,3 +229,4 @@ class AIJobReviewAPIView(APIView):
             'applied_to_submission': applied,
             'message': 'Đã ghi nhận phản hồi và cập nhật phiếu khảo sát thành công' if applied else 'Đã ghi nhận phản hồi'
         }, status=status.HTTP_200_OK)
+

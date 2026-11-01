@@ -14,3 +14,4 @@ urlpatterns = [
     path('projects/<str:project_id>/ai/analyze/', AIAnalyzeAPIView.as_view(), name='ai-analyze'),
     path('projects/<str:project_id>/ai/jobs/<str:job_id>/review/', AIJobReviewAPIView.as_view(), name='ai-job-review'),
 ]
+

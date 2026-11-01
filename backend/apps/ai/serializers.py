@@ -75,3 +75,4 @@ class AIJobReviewSerializer(serializers.Serializer):
     feedback = serializers.CharField(required=False, allow_blank=True, default='')
     target_field = serializers.CharField(required=False, default='phong_van_chi_tiet')
     apply_to_submission = serializers.BooleanField(required=False, default=True)
+

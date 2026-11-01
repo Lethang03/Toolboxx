@@ -128,3 +128,4 @@ def provision_sso_user(org: Organization, claims: dict, idp_config: IdentityProv
             'organization_name': org.name,
         }
     }
+

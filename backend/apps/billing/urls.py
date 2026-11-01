@@ -14,3 +14,4 @@ urlpatterns = [
     path('organizations/<str:org_id>/billing/invoices/', OrganizationInvoiceListAPIView.as_view(), name='org-billing-invoices'),
     path('organizations/<str:org_id>/billing/alert-config/', OrganizationAlertConfigAPIView.as_view(), name='org-billing-alert-config'),
 ]
+

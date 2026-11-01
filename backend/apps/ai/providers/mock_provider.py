@@ -101,3 +101,4 @@ class DeterministicMockAIProvider(BaseSpeechToTextProvider, BaseTranslationProvi
             "tokens_used": tokens,
             "provider": "gemini-1.5-flash"
         }
+

@@ -66,3 +66,4 @@ class SsoSession(models.Model):
 
     def __str__(self):
         return f"SsoSession({self.state}, org={self.organization.name}, used={self.is_used})"
+

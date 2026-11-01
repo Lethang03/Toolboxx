@@ -138,3 +138,4 @@ class BillingAlertConfig(models.Model):
 
     def __str__(self):
         return f"BillingAlertConfig({self.organization.name}, threshold={self.threshold_percent}%)"
+

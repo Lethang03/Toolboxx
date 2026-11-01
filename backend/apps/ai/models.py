@@ -95,3 +95,4 @@ class AIJobReview(models.Model):
 
     def __str__(self):
         return f"AIJobReview({self.job_id}, accepted={self.accepted})"
+

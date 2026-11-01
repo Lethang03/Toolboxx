@@ -40,3 +40,4 @@ class SsoCallbackRequestSerializer(serializers.Serializer):
     code_verifier = serializers.CharField(required=False, allow_blank=True)
     # Direct mock claims for testing / simulation
     mock_claims = serializers.DictField(required=False)
+

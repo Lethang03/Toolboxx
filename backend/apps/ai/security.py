@@ -32,3 +32,4 @@ def validate_project_tenant(user, project):
     is_member = org.members.filter(user=user).exists() or org.owner == user
     if not is_member:
         raise PermissionDenied("You do not have permission to access AI features for this project.")
+

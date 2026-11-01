@@ -11,3 +11,4 @@ def get_ai_provider():
     provider_type = os.getenv('AI_PROVIDER', 'mock').lower()
     # If external provider is requested but keys missing, fallback safely to mock provider
     return DeterministicMockAIProvider()
+

@@ -185,3 +185,4 @@ class SsoCallbackAPIView(APIView):
             'refreshToken': auth_data['refresh_token'],
             'user': auth_data['user'],
         }, status=status.HTTP_200_OK)
+

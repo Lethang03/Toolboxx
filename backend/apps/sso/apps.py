@@ -5,3 +5,4 @@ class SsoConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'apps.sso'
     verbose_name = 'Enterprise SSO & Identity Management'
+
