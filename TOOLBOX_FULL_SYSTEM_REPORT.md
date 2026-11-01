@@ -1448,6 +1448,7 @@ Sau khi hoàn thành và nghiệm thu tuyệt đối Batch 05 (Webhooks, Audit &
 ### 5. Thông tin Phiên bản & Commit Hash
 
 - **Git Commit HEAD Trước Batch 06**: `1b6f8d3ed9e5f046a36d2f8366c5a0b80c32b562`
+- **Git Commit HEAD Sau Batch 06**: `286f8439d5c84d63be53e3faae4628830154032a`
 - **Các File Thay đổi và Tạo Mới**:
   - `backend/apps/ai/` (models, providers, security, serializers, views, urls, migrations)
   - `backend/apps/billing/` (models, quotas, serializers, views, urls, migrations)
