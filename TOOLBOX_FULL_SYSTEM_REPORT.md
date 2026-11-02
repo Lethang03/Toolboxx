@@ -4069,3 +4069,71 @@ Kịch bản kiểm thử E2E tự động `frontend/tests/verify_export_fix_e2e
 - Tệp XLSX chứa định dạng bảng tính Excel chuyên nghiệp có màu nhận diện thương hiệu và độ rộng cột tự động co giãn.
 
 ---
+
+
+---
+
+# LOGIN PAGE SIMPLIFICATION (TỐI GIẢN TRANG ĐĂNG NHẬP)
+
+**Ngày cập nhật:** 02/11/2026 (Asia/Saigon)  
+**Phạm vi:** Giao diện đăng nhập (`LoginPage.tsx`), trải nghiệm người dùng (UX/UI), Thiết kế đáp ứng (Responsive Desktop / Tablet / Mobile).  
+**Trạng thái nghiệm thu:** **100% PASS — VERIFIED IN PRODUCTION RUNTIME**
+
+---
+
+## 1. MỤC TIÊU VÀ NỘI DUNG ĐÃ THỰC HIỆN
+
+Trang đăng nhập được tái cấu trúc triệt để theo phong cách tối giản (Minimalist Enterprise Authentication), đưa Form đăng nhập làm trọng tâm duy nhất của trang, loại bỏ toàn bộ các khối nội dung tiếp thị gây xao nhãng.
+
+### 1.1. Các thành phần đã xóa bỏ hoàn toàn
+1. **Huy hiệu thương hiệu (Brand Pill / Badge):** Xóa bỏ badge trang trí `"MUNASHI ENTERPRISE SAAS"`.
+2. **Khối tiêu đề lớn bên trái (Hero Headlines):** Xóa bỏ toàn bộ cụm headline:
+   - *"Thu thập dữ liệu."*
+   - *"Kết nối cộng đồng."*
+   - *"Kiến tạo tác động."*
+3. **Đoạn mô tả phụ dài:** Xóa bỏ đoạn text giới thiệu giải pháp toàn diện cho khảo sát thực địa.
+4. **4 Ô thẻ tính năng (Feature Cards):** Xóa bỏ toàn bộ 4 cards:
+   - *Form Builder XLSForm*
+   - *Giám sát GPS & PostGIS*
+   - *Tác vụ nền Celery & Redis*
+   - *Bảo mật SSO / MFA TOTP*
+5. **Các nút điền nhanh (Quick Fill Dev Buttons):** Loại bỏ để giao diện đăng nhập thuần khiết, sạch sẽ.
+
+### 1.2. Các thành phần được giữ lại và tối ưu hóa
+1. **Ảnh nền hang động (`Munashi_Login_Background.png`):** Tiếp tục được sử dụng làm nền toàn trang, kết hợp lớp phủ tối nhẹ (`bg-slate-950/60 backdrop-blur-[1px]`) giúp ảnh nền hiển thị sâu, cao cấp và tôn độ tương phản cho form đăng nhập.
+2. **Form đăng nhập làm trọng tâm duy nhất (Single Focus Card):**
+   - Đặt ngay tại chính giữa màn hình với kích thước chuẩn mực (`max-w-[440px]`).
+   - Thẻ form bằng nền trắng tinh khiết mờ (`bg-white/95 backdrop-blur-xl`), bo góc lớn (`rounded-3xl`), viền sáng thanh lịch và đổ bóng đa tầng (`shadow-2xl`).
+   - Phía trên form tích hợp logo nhỏ hình khối chữ "M" kèm tên nhận diện *"Munashi Toolbox - NỀN TẢNG QUẢN LÝ & KHẢO SÁT DỮ LIỆU"*.
+   - Tiêu đề *"Đăng nhập"* rõ ràng, trực quan.
+   - Các trường nhập liệu: Email (icon Thư), Mật khẩu (icon Khóa) kèm nút mắt bật/tắt hiển thị mật khẩu.
+   - Hộp kiểm *"Ghi nhớ đăng nhập"* và liên kết *"Quên mật khẩu?"*.
+   - Nút hành động chính *"Đăng nhập"* (`#btn-login-submit`).
+   - Tùy chọn đăng nhập doanh nghiệp *"Đăng nhập qua SSO Doanh nghiệp"* và liên kết *"Đăng ký tài khoản mới"*.
+   - Luồng xác thực 2 bước MFA TOTP và hộp thoại SSO OIDC vẫn hoạt động hoàn hảo khi được kích hoạt.
+
+### 1.3. Tệp mã nguồn đã chỉnh sửa
+- [`frontend/src/pages/auth/LoginPage.tsx`](file:///F:/Toolbox/frontend/src/pages/auth/LoginPage.tsx) (rút gọn từ 444 dòng xuống 254 dòng sạch sẽ, gọn nhẹ).
+
+---
+
+## 2. KẾT QUẢ KIỂM THỬ RUNTIME THỰC TẾ (E2E TEST)
+
+Kịch bản Playwright E2E `frontend/tests/verify_simplified_login_e2e.mjs` đã kiểm thử toàn diện trên 3 độ phân giải màn hình và luồng đăng nhập thực tế:
+
+1. **Desktop Viewport (1440x900):**
+   - Form đăng nhập hiển thị chính giữa màn hình: **PASS**.
+   - Ảnh nền hang động hiển thị đầy đủ: **PASS**.
+   - 100% các từ khóa marketing, badge và 4 feature cards đã biến mất hoàn toàn khỏi DOM: **PASS**.
+   - Ảnh minh chứng: `frontend/tests/screenshots/simplified_login_desktop.png`.
+2. **Tablet Viewport (768x1024):**
+   - Form căn giữa, bố cục hài hòa, dễ thao tác: **PASS**.
+   - Ảnh minh chứng: `frontend/tests/screenshots/simplified_login_tablet.png`.
+3. **Mobile Viewport (375x667):**
+   - Form co giãn tự nhiên vừa vặn màn hình (Scroll width = Client width = 375px), không có hiện tượng tràn viền hay thanh cuộn ngang: **PASS**.
+   - Ảnh minh chứng: `frontend/tests/screenshots/simplified_login_mobile.png`.
+4. **Kiểm thử chức năng đăng nhập:**
+   - Điền tài khoản quản trị `admin@munashi.org` và mật khẩu -> bấm Đăng nhập.
+   - Phản hồi HTTP 200 OK -> cấp phát JWT token -> chuyển hướng chính xác vào `/dashboard`: **100% PASS**.
+
+---
