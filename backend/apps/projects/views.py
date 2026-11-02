@@ -1,5 +1,6 @@
 import uuid
 from django.shortcuts import get_object_or_404
+from django.http import HttpResponse
 from django.utils import timezone
 from django.db import transaction, IntegrityError
 from rest_framework import views, status, permissions, serializers
@@ -540,6 +541,169 @@ class FormVersionListView(DocumentedAPIView):
         project = require_project_access(request.user, get_object_or_404(Project, id=pk), 'read')
         form_asset = get_object_or_404(FormAsset, project=project)
         return Response(FormAssetVersionSerializer(form_asset.versions.all(), many=True).data)
+
+
+class ProjectFormExportView(DocumentedAPIView):
+    """
+    Exports project form structure as XLSForm (.xlsx), ODK XForm XML (.xml), or JSON Schema (.json).
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def perform_content_negotiation(self, request, force=False):
+        from rest_framework.renderers import JSONRenderer
+        return (JSONRenderer(), 'application/json')
+
+    @extend_schema(operation_id='project_form_export')
+    def get(self, request, pk):
+        import io, json
+        from django.core.serializers.json import DjangoJSONEncoder
+        project = require_project_access(request.user, get_object_or_404(Project, id=pk, is_trashed=False), 'read')
+        form_asset, _ = FormAsset.objects.get_or_create(
+            project=project,
+            defaults={'title': f"Biểu mẫu {project.title}", 'schema_data': {'questions': [], 'pages': [], 'metadata': []}}
+        )
+
+        export_format = request.query_params.get('format', 'xlsx').lower()
+        clean_title = (project.title or 'form').replace(' ', '_')
+
+        if export_format == 'json':
+            schema = sanitize_schema_metadata(form_asset.schema_data or {})
+            payload = {
+                'id': form_asset.id,
+                'title': form_asset.title,
+                'version': form_asset.version,
+                'isDeployed': form_asset.is_deployed,
+                'deployedVersion': form_asset.deployed_version,
+                'deployedAt': form_asset.deployed_at.isoformat() if form_asset.deployed_at else None,
+                'updatedAt': form_asset.updated_at.isoformat() if form_asset.updated_at else None,
+                'questions': schema.get('questions', []),
+                'pages': schema.get('pages', []),
+                'choiceLists': schema.get('choiceLists', {}),
+                'metadata': schema.get('metadata', [])
+            }
+            resp = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2), content_type='application/json; charset=utf-8')
+            resp['Content-Disposition'] = f'attachment; filename="{clean_title}_schema.json"'
+            return resp
+
+        elif export_format == 'xml':
+            from apps.openrosa.views import generate_canonical_xform
+            version_tag = form_asset.deployed_version or form_asset.version or '1.0'
+            version_row = form_asset.versions.filter(version_tag=version_tag).first()
+            schema = version_row.schema_snapshot if version_row else form_asset.schema_data
+            xml_content = generate_canonical_xform(form_asset.id, form_asset.title, version_tag, schema)
+            resp = HttpResponse(xml_content, content_type='application/xml; charset=utf-8')
+            resp['Content-Disposition'] = f'attachment; filename="{clean_title}_xform.xml"'
+            return resp
+
+        elif export_format == 'xlsx':
+            import openpyxl
+            from openpyxl.styles import Font, PatternFill, Alignment
+
+            wb = openpyxl.Workbook()
+            # Sheet 1: survey
+            ws_survey = wb.active
+            ws_survey.title = "survey"
+            survey_headers = ['type', 'name', 'label::Vietnamese (vi)', 'label::English (en)', 'required', 'relevant', 'constraint', 'hint']
+            ws_survey.append(survey_headers)
+            header_fill = PatternFill(start_color="10B981", end_color="10B981", fill_type="solid")
+            header_font = Font(color="FFFFFF", bold=True)
+            for col_idx in range(1, len(survey_headers) + 1):
+                cell = ws_survey.cell(row=1, column=col_idx)
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="center")
+
+            def to_str(v):
+                if isinstance(v, dict):
+                    return v.get('vi') or v.get('en') or json.dumps(v, ensure_ascii=False)
+                elif isinstance(v, (list, tuple)):
+                    return json.dumps(v, ensure_ascii=False)
+                return '' if v is None else str(v)
+
+            schema = form_asset.schema_data or {}
+            questions = schema.get('questions', [])
+            for q in questions:
+                q_type = q.get('type', 'text')
+                q_name = q.get('name', '')
+                lbl = q.get('label', {})
+                if isinstance(lbl, dict):
+                    lbl_vi = lbl.get('vi', '')
+                    lbl_en = lbl.get('en', '')
+                else:
+                    lbl_vi = str(lbl or '')
+                    lbl_en = str(lbl or '')
+
+                choice_list = q.get('choiceList') or q.get('choice_list')
+                if choice_list and not q_type.startswith('select_one') and not q_type.startswith('select_multiple'):
+                    q_type = f"select_one {choice_list}"
+
+                req = 'yes' if q.get('required') else 'no'
+                rel = to_str(q.get('relevant'))
+                cons = to_str(q.get('constraint'))
+                hint = to_str(q.get('hint'))
+                ws_survey.append([q_type, q_name, lbl_vi, lbl_en, req, rel, cons, hint])
+
+            # Sheet 2: choices
+            ws_choices = wb.create_sheet(title="choices")
+            choices_headers = ['list_name', 'name', 'label::Vietnamese (vi)', 'label::English (en)']
+            ws_choices.append(choices_headers)
+            choices_fill = PatternFill(start_color="0284C7", end_color="0284C7", fill_type="solid")
+            for col_idx in range(1, len(choices_headers) + 1):
+                cell = ws_choices.cell(row=1, column=col_idx)
+                cell.fill = choices_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="center")
+
+            choice_lists = schema.get('choiceLists', {})
+            if isinstance(choice_lists, dict):
+                for list_name, items in choice_lists.items():
+                    if isinstance(items, list):
+                        for item in items:
+                            if isinstance(item, dict):
+                                i_name = item.get('name') or item.get('value', '')
+                                i_lbl = item.get('label', {})
+                                if isinstance(i_lbl, dict):
+                                    i_lbl_vi = i_lbl.get('vi', '')
+                                    i_lbl_en = i_lbl.get('en', '')
+                                else:
+                                    i_lbl_vi = str(i_lbl or '')
+                                    i_lbl_en = str(i_lbl or '')
+                                ws_choices.append([list_name, i_name, i_lbl_vi, i_lbl_en])
+
+            # Sheet 3: settings
+            ws_settings = wb.create_sheet(title="settings")
+            settings_headers = ['form_title', 'form_id', 'version', 'default_language']
+            ws_settings.append(settings_headers)
+            settings_fill = PatternFill(start_color="6366F1", end_color="6366F1", fill_type="solid")
+            for col_idx in range(1, len(settings_headers) + 1):
+                cell = ws_settings.cell(row=1, column=col_idx)
+                cell.fill = settings_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="center")
+
+            ws_settings.append([
+                form_asset.title or project.title,
+                form_asset.id,
+                form_asset.version or "1.0",
+                "Vietnamese (vi)"
+            ])
+
+            out = io.BytesIO()
+            wb.save(out)
+            out.seek(0)
+
+            resp = HttpResponse(
+                out.getvalue(),
+                content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            )
+            resp['Content-Disposition'] = f'attachment; filename="{clean_title}_xlsform.xlsx"'
+            resp['Content-Length'] = len(out.getvalue())
+            return resp
+        else:
+            return Response(
+                {'error': f"Định dạng '{export_format}' không được hỗ trợ. Chỉ hỗ trợ xlsx, xml, json."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
 
 class XlsformImportView(DocumentedAPIView):

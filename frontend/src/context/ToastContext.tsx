@@ -24,11 +24,16 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = useCallback((type: ToastType, message: string, description?: string) => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts(prev => [...prev, { id, type, message, description }]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4000);
+    setToasts(prev => {
+      // Prevent duplicate notification stacking
+      const isDuplicate = prev.some(t => t.type === type && t.message === message && t.description === description);
+      if (isDuplicate) return prev;
+      const id = Math.random().toString(36).substring(2, 9);
+      setTimeout(() => {
+        setToasts(current => current.filter(t => t.id !== id));
+      }, 4000);
+      return [...prev, { id, type, message, description }];
+    });
   }, []);
 
   const removeToast = (id: string) => {

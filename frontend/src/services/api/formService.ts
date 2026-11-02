@@ -102,9 +102,10 @@ export class ApiFormService implements IFormService {
   async exportXlsform(projectId: string, format: 'xlsx' | 'xml' | 'json'): Promise<{ downloadUrl: string; fileName: string; content?: string }> {
     const project = await apiClient.get<any>(`/projects/${projectId}/`);
     const cleanTitle = (project.title || 'survey').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const ext = format === 'xlsx' ? 'xlsx' : format === 'xml' ? 'xml' : 'json';
     return {
-      downloadUrl: `http://127.0.0.1:8000/api/v1/projects/${projectId}/form/`,
-      fileName: `${cleanTitle}_form.${format}`,
+      downloadUrl: `/api/v1/projects/${projectId}/form/export/?format=${format}`,
+      fileName: `${cleanTitle}_form.${ext}`,
       content: format === 'json' ? JSON.stringify(project) : undefined
     };
   }

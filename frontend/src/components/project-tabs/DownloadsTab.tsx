@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Project } from '../../types';
 import { reportService, formService } from '../../services';
 import { apiClient } from '../../services/api/client';
 import { useToast } from '../../context/ToastContext';
-import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText, MapPin } from 'lucide-react';
+import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText, MapPin, AlertCircle } from 'lucide-react';
 import { Button, Card, Badge } from '../ui';
 
 interface DownloadsTabProps {
@@ -18,13 +18,13 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [celeryStatusText, setCeleryStatusText] = useState('Đang khởi tạo...');
-
   const [history, setHistory] = useState<any[]>([]);
+  const isExportingRef = useRef(false);
 
   const loadExportHistory = async () => {
     try {
       const jobs = await reportService.getExportJobs(project.id);
-      if (jobs && jobs.length > 0) {
+      if (Array.isArray(jobs)) {
         setHistory(jobs.map((j: any) => ({
           id: j.id,
           format: j.fileFormat,
@@ -36,8 +36,8 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           status: j.status,
         })));
       }
-    } catch {
-      // Ignored
+    } catch (err: any) {
+      console.warn('Could not load export history:', err);
     }
   };
 
@@ -45,13 +45,90 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
     loadExportHistory();
   }, [project.id]);
 
+  /**
+   * Unified, secure binary file downloader via Fetch Blob
+   * Transmits JWT Bearer token and credentials, verifies file integrity,
+   * triggers browser download, and displays accurate notification only upon success.
+   */
+  const downloadFileByUrl = async (rawUrl: string, defaultFileName: string): Promise<boolean> => {
+    try {
+      let downloadUrl = rawUrl;
+      if (!downloadUrl || downloadUrl === '#') {
+        throw new Error('Đường dẫn tải tệp không hợp lệ.');
+      }
+      // Normalize URL: remove any host prefix to always hit Nginx proxy cleanly
+      downloadUrl = downloadUrl.replace(/^https?:\/\/[^/]+/, '');
+
+      const token = apiClient.getToken();
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const currentOrgId = localStorage.getItem('munashi_current_org_id');
+      if (currentOrgId) {
+        headers['X-Organization-Id'] = currentOrgId;
+      }
+
+      const response = await fetch(downloadUrl, {
+        headers,
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        let errorDetail = `Máy chủ phản hồi mã lỗi ${response.status}: ${response.statusText}`;
+        try {
+          const errData = await response.json();
+          if (errData?.error || errData?.detail || errData?.message) {
+            errorDetail = errData.error || errData.detail || errData.message;
+          }
+        } catch {}
+        throw new Error(errorDetail);
+      }
+
+      const blob = await response.blob();
+      if (!blob || blob.size === 0) {
+        throw new Error('Tệp tải về rỗng (0 byte).');
+      }
+
+      // Resolve filename from Content-Disposition header if available
+      let fileName = defaultFileName;
+      const disposition = response.headers.get('content-disposition');
+      if (disposition && disposition.includes('filename=')) {
+        const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+        if (match && match[1]) {
+          fileName = match[1].replace(/['"]/g, '').trim();
+        }
+      }
+
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(blobUrl);
+
+      const sizeKb = (blob.size / 1024).toFixed(1);
+      success('Tải xuống hoàn tất', `${fileName} (${sizeKb} KB)`);
+      return true;
+    } catch (err: any) {
+      console.error('Download error:', err);
+      error('Tải tệp thất bại', err.message || 'Không thể tải tệp từ máy chủ.');
+      return false;
+    }
+  };
+
   const handleStartExport = async () => {
+    // Guard against duplicate / concurrent export triggers
+    if (isExportingRef.current) return;
+    isExportingRef.current = true;
     setIsExporting(true);
     setExportProgress(15);
     setCeleryStatusText('Khởi tạo tác vụ trong hàng đợi Celery (Job Queued)...');
 
     try {
-      const res = await reportService.exportData(project.id, format === 'kml' ? 'geojson' : format);
+      const res = await reportService.exportData(project.id, format);
       if (!res || !res.id) {
         throw new Error('Không nhận được mã tác vụ từ máy chủ.');
       }
@@ -84,7 +161,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               setExportProgress(100);
               setCeleryStatusText('Hoàn tất trích xuất.');
 
-              const finalFileName = format === 'kml' ? `${project.slug}_spatial_points.kml` : (job.fileName || res.fileName);
+              const finalFileName = job.fileName || res.fileName || `${project.title || 'project'}_export.${format}`;
               const downloadUrl = job.downloadUrl || `/api/v1/projects/${project.id}/exports/${job.id}/download/`;
               const newEntry = {
                 id: job.id,
@@ -92,14 +169,16 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
                 records: job.records || project.submissionCount || 0,
                 fileName: finalFileName,
                 createdAt: job.queuedAt || new Date().toISOString(),
-                fileSize: job.fileSize || '1.2 MB',
+                fileSize: job.fileSize || '0 B',
                 downloadUrl,
                 status: 'completed',
               };
 
               setHistory((prev) => [newEntry, ...prev.filter((x) => x.id !== job.id)]);
               setIsExporting(false);
+              isExportingRef.current = false;
               success('Xuất dữ liệu hoàn tất', `Tệp đã sẵn sàng tải về: ${finalFileName}`);
+              await loadExportHistory();
               return;
             } else if (job.status === 'failed') {
               throw new Error(job.error_message || 'Tác vụ Celery thất bại.');
@@ -115,56 +194,21 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
       // If timed out or fallback
       setExportProgress(100);
       setCeleryStatusText('Tác vụ hoàn tất.');
-      setIsExporting(false);
       await loadExportHistory();
     } catch (err: any) {
-      setIsExporting(false);
       error('Xuất dữ liệu thất bại', err.message || 'Lỗi xử lý tác vụ nền.');
+    } finally {
+      setIsExporting(false);
+      isExportingRef.current = false;
     }
   };
 
   const handleDownloadFile = async (h: any) => {
-    try {
-      let downloadUrl = h.downloadUrl;
-      if (!downloadUrl || downloadUrl === '#') {
-        downloadUrl = `/api/v1/projects/${project.id}/exports/${h.id}/download/`;
-      }
-      // Normalize URL: remove any hardcoded 127.0.0.1:8000 or localhost:8000 prefix so it hits Nginx proxy
-      if (downloadUrl.startsWith('http://127.0.0.1:8000') || downloadUrl.startsWith('http://localhost:8000')) {
-        downloadUrl = downloadUrl.replace(/^http:\/\/[^/]+/, '');
-      }
-
-      const token = apiClient.getToken();
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(downloadUrl, { headers });
-      if (!response.ok) {
-        throw new Error(`Máy chủ phản hồi mã lỗi ${response.status}: ${response.statusText}`);
-      }
-
-      const blob = await response.blob();
-      if (!blob || blob.size === 0) {
-        throw new Error('Tệp tải về rỗng (0 byte).');
-      }
-
-      const blobUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = h.fileName || `export_${h.id}.${h.format || 'csv'}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(blobUrl);
-
-      const sizeKb = (blob.size / 1024).toFixed(1);
-      success('Tải xuống hoàn tất', `${h.fileName} (${sizeKb} KB)`);
-    } catch (err: any) {
-      console.error('Download error:', err);
-      error('Tải tệp thất bại', err.message || 'Không thể tải tệp từ máy chủ.');
+    let downloadUrl = h.downloadUrl;
+    if (!downloadUrl || downloadUrl === '#') {
+      downloadUrl = `/api/v1/projects/${project.id}/exports/${h.id}/download/`;
     }
+    await downloadFileByUrl(downloadUrl, h.fileName || `export_${h.id}.${h.format || 'csv'}`);
   };
 
   return (
@@ -174,7 +218,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900">Cấu hình Xuất Dữ liệu Khảo sát</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Lựa chọn định dạng xuất và cấu trúc câu hỏi theo chuẩn KoboToolbox
+            Lựa chọn định dạng xuất và cấu trúc câu hỏi theo chuẩn KoboToolbox / ODK
           </p>
         </div>
 
@@ -235,7 +279,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
 
         {/* Celery Worker Progress Bar & Status */}
         {isExporting && (
-          <div className="space-y-2 pt-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div id="celery-export-progress" className="space-y-2 pt-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div className="flex justify-between text-xs text-slate-600">
               <span className="flex items-center gap-1.5 font-medium">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-600" />
@@ -284,7 +328,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
             <div>
               <div className="font-bold text-slate-900 flex items-center gap-1.5">
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                XLSForm Bảng tính (.csv / .xlsx)
+                XLSForm Bảng tính (.xlsx)
               </div>
               <p className="text-slate-500 text-[11px] mt-1">
                 Bảng tính chứa đầy đủ các cột survey, choices, settings chuẩn OpenRosa.
@@ -295,12 +339,12 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               size="sm"
               variant="outline"
               onClick={async () => {
-                const res = await formService.exportXlsform(project.id, 'xlsx');
-                const a = document.createElement('a');
-                a.href = res.downloadUrl;
-                a.download = res.fileName;
-                a.click();
-                success('Đã tải xuống biểu mẫu XLSForm', res.fileName);
+                try {
+                  const res = await formService.exportXlsform(project.id, 'xlsx');
+                  await downloadFileByUrl(res.downloadUrl, res.fileName);
+                } catch (err: any) {
+                  error('Không thể xuất biểu mẫu', err.message || 'Lỗi kết nối máy chủ.');
+                }
               }}
               leftIcon={<Download className="w-3.5 h-3.5 text-emerald-600" />}
               className="w-full text-xs"
@@ -324,12 +368,12 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               size="sm"
               variant="outline"
               onClick={async () => {
-                const res = await formService.exportXlsform(project.id, 'xml');
-                const a = document.createElement('a');
-                a.href = res.downloadUrl;
-                a.download = res.fileName;
-                a.click();
-                success('Đã tải xuống tệp ODK XForm XML', res.fileName);
+                try {
+                  const res = await formService.exportXlsform(project.id, 'xml');
+                  await downloadFileByUrl(res.downloadUrl, res.fileName);
+                } catch (err: any) {
+                  error('Không thể xuất biểu mẫu', err.message || 'Lỗi kết nối máy chủ.');
+                }
               }}
               leftIcon={<Download className="w-3.5 h-3.5 text-sky-600" />}
               className="w-full text-xs"
@@ -353,12 +397,12 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               size="sm"
               variant="outline"
               onClick={async () => {
-                const res = await formService.exportXlsform(project.id, 'json');
-                const a = document.createElement('a');
-                a.href = res.downloadUrl;
-                a.download = res.fileName;
-                a.click();
-                success('Đã tải xuống JSON Schema', res.fileName);
+                try {
+                  const res = await formService.exportXlsform(project.id, 'json');
+                  await downloadFileByUrl(res.downloadUrl, res.fileName);
+                } catch (err: any) {
+                  error('Không thể xuất biểu mẫu', err.message || 'Lỗi kết nối máy chủ.');
+                }
               }}
               leftIcon={<Download className="w-3.5 h-3.5 text-indigo-600" />}
               className="w-full text-xs"
@@ -371,44 +415,60 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
 
       {/* Export History */}
       <Card className="space-y-3">
-        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">
-          Lịch sử Xuất Tệp (Export History)
+        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center justify-between">
+          <span>Lịch sử Xuất Tệp (Export History)</span>
+          <span className="text-[11px] text-slate-500 font-normal">
+            {history.length} bản xuất gần nhất
+          </span>
         </h4>
 
-        <div className="divide-y divide-slate-100 text-xs">
-          {history.map((h, idx) => (
-            <div key={h.id} className="py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
-                  <FileSpreadsheet className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-semibold text-slate-900">{h.fileName}</div>
-                  <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
-                    <span>{h.records} bản ghi</span>
-                    <span>•</span>
-                    <span>{h.fileSize}</span>
-                    <span>•</span>
-                    <span>{new Date(h.createdAt).toLocaleString('vi-VN')}</span>
+        {history.length === 0 ? (
+          <div id="export-history-empty" className="py-8 text-center text-slate-400 text-xs flex flex-col items-center justify-center space-y-2">
+            <Clock className="w-6 h-6 text-slate-300" />
+            <p>Chưa có bản xuất nào được tạo.</p>
+            <p className="text-[11px] text-slate-400">Chọn định dạng bên trên và bấm "Xuất dữ liệu ngay" để khởi tạo bản xuất mới.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 text-xs">
+            {history.map((h, idx) => (
+              <div key={h.id} id={`export-history-row-${idx}`} className="py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 bg-slate-100 rounded-lg text-slate-600">
+                    <FileSpreadsheet className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-semibold text-slate-900">{h.fileName}</div>
+                    <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                      <span>{h.records} bản ghi</span>
+                      <span>•</span>
+                      <span>{h.fileSize}</span>
+                      <span>•</span>
+                      <span>{new Date(h.createdAt).toLocaleString('vi-VN')}</span>
+                      <span>•</span>
+                      <Badge variant={h.status === 'completed' ? 'success' : h.status === 'failed' ? 'danger' : 'warning'}>
+                        {h.status === 'completed' ? 'Sẵn sàng' : h.status === 'failed' ? 'Lỗi' : 'Đang xử lý'}
+                      </Badge>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <Button
-                id={`btn-download-history-${idx}`}
-                variant="outline"
-                size="sm"
-                onClick={() => handleDownloadFile(h)}
-                leftIcon={<Download className="w-3.5 h-3.5" />}
-                className="text-xs"
-              >
-                Tải về
-              </Button>
-            </div>
-          ))}
-        </div>
+                {h.status === 'completed' && (
+                  <Button
+                    id={`btn-download-history-${idx}`}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDownloadFile(h)}
+                    leftIcon={<Download className="w-3.5 h-3.5" />}
+                    className="text-xs"
+                  >
+                    Tải về
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
     </div>
   );
 };
-

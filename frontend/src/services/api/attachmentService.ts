@@ -55,9 +55,9 @@ export class ApiAttachmentService implements IAttachmentService {
       `/projects/all/attachments/${attachmentId}/lookup/?key=${encodeURIComponent(keyValue)}`
     ).catch(async () => {
       // Fallback query if project id is unknown in client
-      const res = await fetch(`http://127.0.0.1:8000/api/v1/projects/proj-1/attachments/${attachmentId}/lookup/?key=${encodeURIComponent(keyValue)}`, {
+      const res = await fetch(`/api/v1/projects/proj-1/attachments/${attachmentId}/lookup/?key=${encodeURIComponent(keyValue)}`, {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('munashi_token') || ''}`,
+          Authorization: `Bearer ${localStorage.getItem('munashi_access_token') || ''}`,
         }
       });
       return res.json();
