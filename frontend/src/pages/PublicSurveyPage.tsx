@@ -128,9 +128,6 @@ export const PublicSurveyPage: React.FC = () => {
           if (qList.some(q => q.name === 'survey_date')) {
             defaults.survey_date = new Date().toISOString().split('T')[0];
           }
-          if (qList.some(q => q.name === 'surveyor_name')) {
-            defaults.surveyor_name = 'Nguyễn Văn An (Điều tra viên)';
-          }
           return defaults;
         };
 
@@ -214,7 +211,6 @@ export const PublicSurveyPage: React.FC = () => {
     setDraftBanner(null);
     setAnswers({
       survey_date: new Date().toISOString().split('T')[0],
-      surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
     });
     info('Đã khởi tạo biểu mẫu mới');
   };
@@ -647,7 +643,6 @@ export const PublicSurveyPage: React.FC = () => {
     setIsOfflineConfirmModalOpen(false);
     setAnswers({
       survey_date: new Date().toISOString().split('T')[0],
-      surveyor_name: 'Nguyễn Văn An (Điều tra viên)',
     });
     setLocation(null);
     setCurrentStepIndex(0);

@@ -5,8 +5,9 @@ import { apiClient } from './client';
 type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 
 export class ApiSubmissionService implements ISubmissionService {
-  async getSubmissions(projectId: string, filter?: { status?: string; search?: string; gps?: 'all' | 'has_gps' | 'no_gps' }): Promise<Submission[]> {
-    const query = new URLSearchParams({ projectId, pageSize: '100' });
+  async getSubmissions(projectId: string, filter?: { status?: string; search?: string; gps?: 'all' | 'has_gps' | 'no_gps'; pageSize?: number }): Promise<Submission[]> {
+    const pageSize = filter?.pageSize ? String(filter.pageSize) : '500';
+    const query = new URLSearchParams({ projectId, pageSize });
     if (filter?.status && filter.status !== 'all') query.set('status', filter.status);
     if (filter?.search) query.set('search', filter.search);
     if (filter?.gps && filter.gps !== 'all') query.set('gps', filter.gps);

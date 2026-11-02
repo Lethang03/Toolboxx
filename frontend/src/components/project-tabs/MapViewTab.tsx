@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { Project, Submission, MapLayer, GisMetrics } from '../../types';
-import { submissionService, mapService } from '../../services';
+import { Project, Submission, MapLayer, GisMetrics, FormSchema } from '../../types';
+import { submissionService, mapService, formService } from '../../services';
 import { 
   MAP_LAYERS, STATUS_CONFIG, clusterSubmissions, createPinHtml, createClusterHtml,
-  calculateDynamicBounds, calculateCentroid, getDirectionsUrl
+  calculateDynamicBounds, calculateCentroid, getDirectionsUrl,
+  getSubmissionTitle, getSubmissionSurveyor, getDynamicSummaryFields, escapeHtml
 } from '../../services/mapService';
 import { 
   MapPin, Navigation, Layers, CheckCircle2, AlertCircle, Search, 
@@ -18,14 +19,16 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 interface MapViewTabProps {
   project: Project;
+  schema?: FormSchema | null;
 }
 
-export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
+export const MapViewTab: React.FC<MapViewTabProps> = ({ project, schema: propSchema }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<maplibregl.Map | null>(null);
   const activePopupRef = useRef<maplibregl.Popup | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
 
+  const [schema, setSchema] = useState<FormSchema | null>(propSchema || null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [metrics, setMetrics] = useState<GisMetrics>({
     totalCount: 0,
@@ -51,19 +54,28 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
   const [isLocating, setIsLocating] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
-  // Load submissions and GIS metrics
+  // Load submissions, GIS metrics, and form schema
   const loadData = useCallback(() => {
-    submissionService.getSubmissions(project.id).then((all) => {
+    submissionService.getSubmissions(project.id, { pageSize: 500 }).then((all) => {
       setSubmissions(all);
     });
     mapService.getGisMetrics(project.id).then((m) => {
       setMetrics(m);
     });
-  }, [project.id]);
+    if (!propSchema) {
+      formService.getSchema(project.id).then((s) => {
+        setSchema(s);
+      }).catch(() => {});
+    }
+  }, [project.id, propSchema]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (propSchema) setSchema(propSchema);
+  }, [propSchema]);
 
   // Filter submissions with valid GPS
   const filteredSubmissions = useMemo(() => {
@@ -72,22 +84,39 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
       if (!sub.location || typeof sub.location.latitude !== 'number' || typeof sub.location.longitude !== 'number') {
         return false;
       }
+      if (isNaN(sub.location.latitude) || isNaN(sub.location.longitude)) {
+        return false;
+      }
 
       // Status filter
       if (statusFilter !== 'all' && sub.validationStatus !== statusFilter) {
         return false;
       }
 
-      // Search query filter
+      // Dynamic search query filter across UUID, submitter, and all answers
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const head = (sub.data.household_head || '').toLowerCase();
-        const surveyor = (sub.data.surveyor_name || '').toLowerCase();
-        const phone = (sub.data.phone_number || '').toLowerCase();
-        const uuid = (sub.submissionUuid || '').toLowerCase();
-        const crops = Array.isArray(sub.data.crops_cultivated) ? sub.data.crops_cultivated.join(' ').toLowerCase() : '';
-        const match = head.includes(q) || surveyor.includes(q) || phone.includes(q) || uuid.includes(q) || crops.includes(q);
-        if (!match) return false;
+        const uuidMatch = (sub.submissionUuid || sub.id || '').toLowerCase().includes(q);
+        const submitter = sub.submittedBy as any;
+        const submitterMatch = (
+          submitter?.fullName ||
+          submitter?.full_name ||
+          submitter?.email ||
+          ''
+        ).toLowerCase().includes(q);
+
+        const answersMatch = Object.values(sub.data || {}).some((val) => {
+          if (val === null || val === undefined) return false;
+          if (typeof val === 'string' || typeof val === 'number') {
+            return String(val).toLowerCase().includes(q);
+          }
+          if (Array.isArray(val)) {
+            return val.some((v) => String(v).toLowerCase().includes(q));
+          }
+          return false;
+        });
+
+        if (!uuidMatch && !submitterMatch && !answersMatch) return false;
       }
 
       return true;
@@ -143,41 +172,48 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
       return;
     }
 
+    const title = getSubmissionTitle(sub, schema?.questions);
+    const surveyor = getSubmissionSurveyor(sub);
+    const dynamicFields = getDynamicSummaryFields(sub, schema, 4);
+    const dateStr = new Date(sub.submittedAt).toLocaleDateString('vi-VN');
+
     // Google Maps Styled Single Popup Card for Desktop
     const popupContainer = document.createElement('div');
     popupContainer.className = 'google-maps-popup-card';
-    popupContainer.style.width = '290px';
+    popupContainer.style.width = '310px';
     popupContainer.style.padding = '12px 14px';
     popupContainer.style.fontFamily = 'ui-sans-serif, system-ui, sans-serif';
     popupContainer.style.color = '#1e293b';
 
     popupContainer.innerHTML = `
       <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
-        <div>
+        <div style="overflow: hidden; max-width: 270px;">
           <span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700; background: ${statusCfg.color}18; color: ${statusCfg.color}; border: 1px solid ${statusCfg.color}40;">
             ${statusCfg.label}
           </span>
-          <h4 style="margin: 4px 0 0 0; font-size: 14px; font-weight: 700; color: #0f172a; line-height: 1.3;">
-            ${sub.data.household_head || 'Hộ dân khảo sát'}
+          <h4 style="margin: 4px 0 0 0; font-size: 13px; font-weight: 700; color: #0f172a; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(title)}">
+            ${escapeHtml(title)}
           </h4>
         </div>
       </div>
 
-      <div style="font-size: 11px; color: #64748b; line-height: 1.5; margin-bottom: 12px; background: #f8fafc; padding: 8px 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
-        <div><strong>ĐTV:</strong> ${sub.data.surveyor_name || 'Nguyễn Văn An'} &bull; ${new Date(sub.submittedAt).toLocaleDateString('vi-VN')}</div>
-        <div><strong>Cây trồng:</strong> ${Array.isArray(sub.data.crops_cultivated) ? sub.data.crops_cultivated.join(', ') : 'Cà phê, Tiêu'}</div>
-        <div><strong>Nguồn nước:</strong> ${sub.data.water_source_main || 'Giếng khoan / Suối'}</div>
-        <div style="margin-top: 4px; font-family: ui-monospace, monospace; color: #0284c7; font-weight: 600;">
+      <div style="font-size: 11px; color: #475569; line-height: 1.6; margin-bottom: 12px; background: #f8fafc; padding: 9px 11px; border-radius: 8px; border: 1px solid #e2e8f0;">
+        <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><strong style="color: #334155;">ĐTV:</strong> ${escapeHtml(surveyor)} &bull; ${dateStr}</div>
+        ${dynamicFields.map(f => `<div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><strong style="color: #334155;">${escapeHtml(f.label)}:</strong> <span style="color: #0f172a;">${escapeHtml(f.value)}</span></div>`).join('')}
+        <div style="margin-top: 5px; font-family: ui-monospace, monospace; color: #0284c7; font-weight: 600; font-size: 10.5px;">
           📍 ${latitude.toFixed(5)}, ${longitude.toFixed(5)} ${sub.location?.accuracy ? `(±${sub.location.accuracy}m)` : ''}
         </div>
       </div>
 
       <div style="display: flex; gap: 6px;">
-        <a href="${getDirectionsUrl(latitude, longitude)}" target="_blank" rel="noopener noreferrer" style="flex: 1; text-align: center; background: #1a73e8; color: #ffffff; text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">
-          🧭 Chỉ đường (Google Maps)
+        <a href="${getDirectionsUrl(latitude, longitude)}" target="_blank" rel="noopener noreferrer" style="flex: 1; text-align: center; background: #1a73e8; color: #ffffff; text-decoration: none; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">
+          🧭 Chỉ đường
         </a>
         <button id="single-copy-coord-btn" style="background: #ffffff; border: 1px solid #cbd5e1; color: #334155; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
           📋 Sao chép
+        </button>
+        <button id="single-detail-view-btn" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #0f172a; padding: 6px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
+          🔍 Chi tiết
         </button>
       </div>
     `;
@@ -193,11 +229,18 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
       });
     }
 
+    const detailBtn = popupContainer.querySelector('#single-detail-view-btn');
+    if (detailBtn) {
+      detailBtn.addEventListener('click', () => {
+        setSelectedSub(sub);
+      });
+    }
+
     const popup = new maplibregl.Popup({
       closeButton: true,
       closeOnClick: true,
       offset: [0, -36],
-      maxWidth: '320px',
+      maxWidth: '340px',
       className: 'munashi-clean-popup',
     })
       .setLngLat([longitude, latitude])
@@ -205,13 +248,12 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
       .addTo(map);
 
     popup.on('close', () => {
-      setSelectedSub(null);
       activePopupRef.current = null;
     });
 
     activePopupRef.current = popup;
     setSelectedSub(sub);
-  }, [closeActivePopup, handleCopyCoords]);
+  }, [closeActivePopup, handleCopyCoords, schema]);
 
   // Function to fly map to coordinates and open single popup
   const focusSubmission = useCallback((sub: Submission) => {
@@ -429,11 +471,7 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
     if (filteredSubmissions.length === 0) return 'Chưa có tọa độ GPS';
     const lat = projectCentroid[0];
     const lng = projectCentroid[1];
-    // Check if approximate Central Highlands / Gia Lai region
-    if (lat >= 13.0 && lat <= 15.0 && lng >= 107.0 && lng <= 109.0) {
-      return 'Gia Lai, Tây Nguyên';
-    }
-    return `Khu vực: ${lat.toFixed(2)}°B, ${lng.toFixed(2)}°Đ`;
+    return `${lat.toFixed(4)}°B, ${lng.toFixed(4)}°Đ (${filteredSubmissions.length} điểm GPS)`;
   }, [filteredSubmissions.length, projectCentroid]);
 
   return (
@@ -649,9 +687,14 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
               filteredSubmissions.map((sub) => {
                 const isSelected = selectedSub?.id === sub.id;
                 const statusCfg = STATUS_CONFIG[sub.validationStatus] || STATUS_CONFIG.submitted;
+                const title = getSubmissionTitle(sub, schema?.questions);
+                const surveyor = getSubmissionSurveyor(sub);
+                const dynamicFields = getDynamicSummaryFields(sub, schema, 2);
+
                 return (
                   <div
                     key={sub.id}
+                    data-testid={`sub-item-${sub.id}`}
                     onClick={() => {
                       focusSubmission(sub);
                       if (window.innerWidth < 640) setMobileTab('map');
@@ -663,8 +706,8 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-1">
-                      <h4 className="font-bold text-slate-900 truncate">
-                        {sub.data.household_head || 'Hộ dân khảo sát'}
+                      <h4 className="font-bold text-slate-900 truncate" title={title}>
+                        {title}
                       </h4>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
@@ -681,15 +724,14 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
 
                     <div className="text-[11px] text-slate-500 space-y-0.5 mb-2">
                       <div className="truncate">
-                        ĐTV: <strong>{sub.data.surveyor_name || 'Nguyễn Văn An'}</strong>
-                        {sub.data.phone_number && ` • ${sub.data.phone_number}`}
+                        ĐTV: <strong className="text-slate-700">{surveyor}</strong> &bull; {new Date(sub.submittedAt).toLocaleDateString('vi-VN')}
                       </div>
-                      <div>
-                        Cây trồng:{' '}
-                        {Array.isArray(sub.data.crops_cultivated)
-                          ? sub.data.crops_cultivated.join(', ')
-                          : 'Cà phê, Tiêu'}
-                      </div>
+                      {dynamicFields.map((f) => (
+                        <div key={f.name} className="truncate">
+                          <span className="text-slate-400">{f.label}:</span>{' '}
+                          <strong className="text-slate-700">{f.value}</strong>
+                        </div>
+                      ))}
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-slate-100 font-mono text-slate-600">
@@ -738,7 +780,7 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
           )}
 
           {/* FLOATING TOP-RIGHT: MAP STYLE SWITCHER (OpenFreeMap + Esri Satellite) */}
-          <div className="absolute top-3 right-3 z-[400] flex items-center gap-1 bg-white/95 backdrop-blur-sm p-1 rounded-xl shadow-md border border-slate-200 text-xs">
+          <div className="absolute top-3 right-3 z-[500] pointer-events-auto flex items-center gap-1 bg-white/95 backdrop-blur-sm p-1 rounded-xl shadow-md border border-slate-200 text-xs">
             {(
               [
                 { id: 'roadmap', label: 'Bản đồ', icon: MapIcon },
@@ -753,16 +795,17 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
               return (
                 <button
                   key={layer.id}
+                  id={`btn-layer-${layer.id}`}
                   onClick={() => setActiveLayer(layer.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition cursor-pointer ${
                     isActive
                       ? 'bg-primary-600 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
                   }`}
                   title={layer.label}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">{layer.label}</span>
+                  <Icon className="w-3.5 h-3.5 pointer-events-none" />
+                  <span className="hidden md:inline pointer-events-none">{layer.label}</span>
                 </button>
               );
             })}
@@ -833,13 +876,13 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
             </div>
           </div>
 
-          {/* MOBILE SLIDE-UP BOTTOM SHEET (When selectedSub is active on screens < 768px) */}
+          {/* MOBILE / DETAIL SLIDE-UP BOTTOM SHEET (When selectedSub is active) */}
           {selectedSub && selectedSub.location && (
-            <div className="sm:hidden absolute inset-x-0 bottom-0 z-[500] bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 p-4 space-y-3 animate-slide-up">
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-1"></div>
+            <div className="absolute inset-x-0 bottom-0 sm:left-auto sm:right-4 sm:bottom-4 sm:max-w-md z-[500] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 p-4 space-y-3 animate-slide-up">
+              <div className="sm:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mb-1"></div>
               
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="overflow-hidden">
                   <div className="flex items-center gap-1.5 mb-1">
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -856,8 +899,8 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
                       {selectedSub.submissionUuid.substring(0, 8)}...
                     </span>
                   </div>
-                  <h4 className="text-base font-bold text-slate-900 leading-tight">
-                    {selectedSub.data.household_head || 'Hộ dân khảo sát'}
+                  <h4 className="text-base font-bold text-slate-900 leading-tight truncate" title={getSubmissionTitle(selectedSub, schema?.questions)}>
+                    {getSubmissionTitle(selectedSub, schema?.questions)}
                   </h4>
                 </div>
                 <button
@@ -871,21 +914,21 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200 max-h-52 overflow-y-auto">
                 <div>
                   <span className="text-slate-400 block text-[10px]">ĐIỀU TRA VIÊN</span>
-                  <strong className="text-slate-800">{selectedSub.data.surveyor_name || 'Nguyễn Văn An'}</strong>
+                  <strong className="text-slate-800">{getSubmissionSurveyor(selectedSub)}</strong>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px]">NGÀY THỰC HIỆN</span>
                   <strong className="text-slate-800">{new Date(selectedSub.submittedAt).toLocaleDateString('vi-VN')}</strong>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">CÂY TRỒNG</span>
-                  <strong className="text-slate-800">
-                    {Array.isArray(selectedSub.data.crops_cultivated) ? selectedSub.data.crops_cultivated.join(', ') : 'Cà phê, Tiêu'}
-                  </strong>
-                </div>
+                {getDynamicSummaryFields(selectedSub, schema, 6).map((f) => (
+                  <div key={f.name}>
+                    <span className="text-slate-400 block text-[10px] uppercase truncate" title={f.label}>{f.label}</span>
+                    <strong className="text-slate-800 truncate block" title={f.value}>{f.value}</strong>
+                  </div>
+                ))}
                 <div>
                   <span className="text-slate-400 block text-[10px]">TỌA ĐỘ GPS</span>
                   <strong className="text-primary-700 font-mono">
@@ -908,7 +951,7 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
                 </a>
                 <button
                   onClick={() => handleCopyCoords(selectedSub.location!.latitude, selectedSub.location!.longitude)}
-                  className="py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+                  className="py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1 hover:bg-slate-100"
                 >
                   {copiedCoord ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedCoord ? 'Đã chép' : 'Sao chép'}</span>
@@ -1013,20 +1056,26 @@ export const MapViewTab: React.FC<MapViewTabProps> = ({ project }) => {
               {noGpsSubmissions.length === 0 ? (
                 <p className="text-center py-6 text-xs text-slate-500">100% bản ghi đều đã có tọa độ GPS thực địa.</p>
               ) : (
-                noGpsSubmissions.map((sub) => (
-                  <div key={sub.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <strong className="text-slate-900">{sub.data.household_head || 'Hộ dân'}</strong>
-                      <span className="text-[10px] font-mono text-slate-500">{sub.submissionUuid.substring(0, 14)}...</span>
+                noGpsSubmissions.map((sub) => {
+                  const title = getSubmissionTitle(sub, schema?.questions);
+                  const surveyor = getSubmissionSurveyor(sub);
+                  return (
+                    <div key={sub.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <strong className="text-slate-900">{title}</strong>
+                        <span className="text-[10px] font-mono text-slate-500">{sub.submissionUuid.substring(0, 14)}...</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        ĐTV: {surveyor} &bull; {new Date(sub.submittedAt).toLocaleDateString('vi-VN')}
+                      </div>
+                      {sub.data?.notes && (
+                        <div className="text-[11px] text-slate-600 italic">
+                          Ghi chú: {sub.data.notes}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-[11px] text-slate-500">
-                      ĐTV: {sub.data.surveyor_name || '—'} &bull; {new Date(sub.submittedAt).toLocaleDateString('vi-VN')}
-                    </div>
-                    <div className="text-[11px] text-slate-600 italic">
-                      Ghi chú: {sub.data.notes || 'Không có ghi chú'}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 

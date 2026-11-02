@@ -27,7 +27,7 @@ class OperationSerializer(serializers.Serializer):
 class SubmissionPagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = 'pageSize'
-    max_page_size = 100
+    max_page_size = 1000
 
 
 def visible_submissions(user):

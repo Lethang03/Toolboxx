@@ -77,3 +77,4 @@ if __name__ == '__main__':
         print("Usage: python verify_exported_file.py <path> <labels|raw>")
         sys.exit(1)
     verify_file(sys.argv[1], sys.argv[2])
+

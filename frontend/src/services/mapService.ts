@@ -1,5 +1,245 @@
-import { MapLayer, Submission, MapBounds } from '../types';
-import { mockMapService } from './mock/mockMapService';
+import { MapLayer, Submission, MapBounds, Question, ChoiceOption, FormSchema } from '../types';
+import { realMapService } from './api/mapService';
+
+export interface DynamicSummaryField {
+  name: string;
+  label: string;
+  value: string;
+  type: string;
+}
+
+export function escapeHtml(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/**
+ * Dynamically resolves the best human-readable title for a submission based on
+ * available questionnaire answers (e.g. head_name, site_name, chu_ho, code).
+ * Strictly avoids hardcoding mock agriculture text.
+ */
+export function getSubmissionTitle(sub: Submission, questions?: Question[]): string {
+  const data = sub?.data || {};
+
+  // 1. Direct candidate answer field names
+  const candidateKeys = [
+    'head_name', 'household_head', 'chu_ho', 'ten_chu_ho', 'ho_ten',
+    'respondent_name', 'respondent', 'name', 'site_name', 'facility_name', 'title'
+  ];
+
+  for (const k of candidateKeys) {
+    if (data[k] && typeof data[k] === 'string' && data[k].trim()) {
+      const code = data.household_code || data.site_code || data.code;
+      if (code && typeof code === 'string' && code.trim()) {
+        return `${data[k].trim()} (${code.trim()})`;
+      }
+      return data[k].trim();
+    }
+  }
+
+  // 2. Scan schema questions for any text question with name/ten/chu_ho in key
+  if (questions && questions.length > 0) {
+    for (const q of questions) {
+      const qn = q.name.toLowerCase();
+      if ((qn.includes('name') || qn.includes('ten') || qn.includes('head') || qn.includes('chu_ho')) && data[q.name]) {
+        const val = String(data[q.name]).trim();
+        if (val) return val;
+      }
+    }
+  }
+
+  // 3. Check for standalone code
+  const code = data.household_code || data.site_code || data.code;
+  if (code && typeof code === 'string' && code.trim()) {
+    return `Mã: ${code.trim()}`;
+  }
+
+  // 4. Default to clean short UUID
+  const shortUuid = (sub?.submissionUuid || sub?.id || '').substring(0, 8);
+  return `Phiếu #${shortUuid || 'N/A'}`;
+}
+
+/**
+ * Dynamically resolves the surveyor/enumerator name from submission answers or submitter user.
+ */
+export function getSubmissionSurveyor(sub: Submission): string {
+  const data = sub?.data || {};
+  const surveyorKeys = ['enumerator', 'surveyor_name', 'surveyor', 'nguoi_khao_sat', 'dtv'];
+  for (const k of surveyorKeys) {
+    if (data[k] && typeof data[k] === 'string' && data[k].trim()) {
+      return data[k].trim();
+    }
+  }
+
+  const user = sub?.submittedBy as any;
+  if (user?.fullName && typeof user.fullName === 'string' && user.fullName.trim()) {
+    return user.fullName.trim();
+  }
+  if (user?.full_name && typeof user.full_name === 'string' && user.full_name.trim()) {
+    return user.full_name.trim();
+  }
+  if (user?.email && typeof user.email === 'string' && user.email.trim()) {
+    return user.email.trim();
+  }
+
+  return '—';
+}
+
+/**
+ * Resolves localized question label (Vietnamese fallback to English or name).
+ */
+export function getQuestionLabel(q: Question, lang: string = 'vi'): string {
+  const rawLabel = q.label as any;
+  if (rawLabel && typeof rawLabel === 'object') {
+    return rawLabel[lang] || rawLabel.en || Object.values(rawLabel)[0] || q.name;
+  }
+  if (typeof rawLabel === 'string' && rawLabel.trim()) {
+    return rawLabel.trim();
+  }
+  return q.name;
+}
+
+/**
+ * Formats an answer value dynamically, looking up translated choice labels if available.
+ */
+export function formatAnswerValue(
+  val: any,
+  q?: Question,
+  choiceLists?: Record<string, ChoiceOption[]>,
+  lang: string = 'vi'
+): string {
+  if (val === null || val === undefined || val === '') {
+    return '—';
+  }
+
+  // Resolve choice option labels for single/multi select
+  if (q?.choiceListName && choiceLists?.[q.choiceListName]) {
+    const list = choiceLists[q.choiceListName];
+    if (Array.isArray(val)) {
+      return val
+        .map((v) => {
+          const opt = list.find((o) => o.name === v);
+          if (!opt) return String(v);
+          if (typeof opt.label === 'object' && opt.label !== null) {
+            return opt.label[lang] || opt.label.en || opt.name;
+          }
+          return String(opt.label || opt.name);
+        })
+        .join(', ');
+    } else {
+      const opt = list.find((o) => o.name === val);
+      if (opt) {
+        if (typeof opt.label === 'object' && opt.label !== null) {
+          return opt.label[lang] || opt.label.en || opt.name;
+        }
+        return String(opt.label || opt.name);
+      }
+      return String(val);
+    }
+  }
+
+  // Boolean
+  if (typeof val === 'boolean') {
+    return val ? 'Có' : 'Không';
+  }
+
+  // Arrays
+  if (Array.isArray(val)) {
+    return val.join(', ');
+  }
+
+  // Objects (e.g. coordinates or attachments)
+  if (typeof val === 'object' && val !== null) {
+    if (typeof val.latitude === 'number' && typeof val.longitude === 'number') {
+      return `${val.latitude.toFixed(5)}, ${val.longitude.toFixed(5)}`;
+    }
+    if (val.name) return String(val.name);
+    return JSON.stringify(val);
+  }
+
+  // Numbers formatting
+  if (typeof val === 'number') {
+    return val.toLocaleString('vi-VN');
+  }
+
+  // Numeric strings > 1000 without letters
+  if (typeof val === 'string' && /^\d+$/.test(val) && val.length > 3) {
+    const num = Number(val);
+    if (!isNaN(num)) return num.toLocaleString('vi-VN');
+  }
+
+  return String(val);
+}
+
+/**
+ * Extracts a dynamic summary list of questions and formatted answers for a submission.
+ */
+export function getDynamicSummaryFields(
+  sub: Submission,
+  schema?: FormSchema | null,
+  limit: number = 5
+): DynamicSummaryField[] {
+  const data = sub?.data || {};
+  const results: DynamicSummaryField[] = [];
+
+  // Excluded system / technical question types
+  const ignoredTypes = new Set([
+    'note', 'calculate', 'start', 'end', 'today', 'deviceid', 'imei',
+    'phonenumber', 'username', 'email', 'audit', 'geopoint'
+  ]);
+
+  // Excluded question names already presented in header/coordinates
+  const headerFieldNames = new Set([
+    'enumerator', 'surveyor_name', 'surveyor', 'nguoi_khao_sat', 'dtv',
+    'head_name', 'household_head', 'chu_ho', 'ten_chu_ho', 'ho_ten',
+    'respondent_name', 'gps_point', 'site_gps', 'v_tr_hi_n_t_i_'
+  ]);
+
+  if (schema?.questions && schema.questions.length > 0) {
+    for (const q of schema.questions) {
+      if (ignoredTypes.has(q.type)) continue;
+      if (headerFieldNames.has(q.name)) continue;
+      const rawVal = data[q.name];
+      if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+
+      const label = getQuestionLabel(q, 'vi');
+      const valStr = formatAnswerValue(rawVal, q, schema.choiceLists, 'vi');
+      if (valStr && valStr !== '—') {
+        results.push({
+          name: q.name,
+          label,
+          value: valStr,
+          type: q.type,
+        });
+      }
+      if (results.length >= limit) break;
+    }
+  } else {
+    // If schema is not present, dynamically show answers from data keys
+    for (const [key, rawVal] of Object.entries(data)) {
+      if (headerFieldNames.has(key)) continue;
+      if (['end', 'start', 'today', 'deviceid'].includes(key)) continue;
+      if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+      if (typeof rawVal === 'object' && !Array.isArray(rawVal)) continue;
+
+      const label = key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      const valStr = formatAnswerValue(rawVal);
+      results.push({
+        name: key,
+        label,
+        value: valStr,
+        type: 'text',
+      });
+      if (results.length >= limit) break;
+    }
+  }
+
+  return results;
+}
 
 export interface MapLayerDef {
   id: MapLayer;
@@ -262,15 +502,40 @@ export function clusterSubmissions(
   );
 
   if (!enabled || zoom >= 15 || valid.length <= 1) {
-    return valid.map((s) => ({
-      id: s.id,
-      isCluster: false,
-      count: 1,
-      latitude: s.location!.latitude,
-      longitude: s.location!.longitude,
-      submission: s,
-      submissions: [s],
-    }));
+    // If multiple points have exact same coordinates, apply slight daisy ring offset
+    const coordCounts: Record<string, number> = {};
+    const coordIndices: Record<string, number> = {};
+    valid.forEach((s) => {
+      const key = `${s.location!.latitude.toFixed(6)},${s.location!.longitude.toFixed(6)}`;
+      coordCounts[key] = (coordCounts[key] || 0) + 1;
+    });
+
+    return valid.map((s) => {
+      const key = `${s.location!.latitude.toFixed(6)},${s.location!.longitude.toFixed(6)}`;
+      const totalAtCoord = coordCounts[key];
+      let lat = s.location!.latitude;
+      let lng = s.location!.longitude;
+
+      if (totalAtCoord > 1) {
+        const idx = coordIndices[key] || 0;
+        coordIndices[key] = idx + 1;
+        // Spread points evenly around a 4-meter circle
+        const angle = (2 * Math.PI * idx) / totalAtCoord;
+        const radius = 0.00004; // approx 4.4 meters
+        lat += radius * Math.sin(angle);
+        lng += radius * Math.cos(angle);
+      }
+
+      return {
+        id: s.id,
+        isCluster: false,
+        count: 1,
+        latitude: lat,
+        longitude: lng,
+        submission: s,
+        submissions: [s],
+      };
+    });
   }
 
   // Grid size in coordinate degrees shrinks as zoom level increases
@@ -365,4 +630,4 @@ export function createClusterHtml(count: number): string {
   `;
 }
 
-export const mapService = mockMapService;
+export const mapService = realMapService;
