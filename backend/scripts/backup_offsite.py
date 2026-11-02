@@ -6,7 +6,7 @@ from pathlib import Path
 
 def upload_recovery_set(backup_dir: Path) -> dict:
     if os.environ.get("BACKUP_OFFSITE_ENABLED", "false").lower() not in ("1", "true", "yes"):
-        return {"status": "DISABLED"}
+        return {"status": "NOT_CONFIGURED", "detail": "Offsite replication is not enabled in environment."}
     required = {
         "bucket": os.environ.get("BACKUP_S3_BUCKET"),
         "access_key": os.environ.get("BACKUP_S3_ACCESS_KEY_ID"),

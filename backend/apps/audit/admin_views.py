@@ -156,8 +156,28 @@ class SystemMetricsView(views.APIView):
 
         server_status = 'healthy' if db_status == 'connected' else 'degraded'
 
+        # Release Gate Determination
+        backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
+        restore_file = backups_dir / 'latest_restore_test.json'
+        last_restore = {}
+        if restore_file.exists():
+            try:
+                with open(restore_file, 'r', encoding='utf-8') as f:
+                    last_restore = json.load(f)
+            except Exception:
+                pass
+
+        if server_status == 'degraded' or last_restore.get('status') == 'FAILED':
+            release_status = 'PRODUCTION DEGRADED'
+        elif os.environ.get('BACKUP_OFFSITE_ENABLED', 'false').lower() not in ('1', 'true', 'yes') or not last_restore or last_restore.get('status') != 'PASSED':
+            release_status = 'CONDITIONAL RELEASE CANDIDATE'
+        else:
+            release_status = 'PRODUCTION READY'
+
         data = {
             'serverStatus': server_status,
+            'releaseStatus': release_status,
+            'environment': os.environ.get('ENVIRONMENT', 'staging' if settings.DEBUG else 'production'),
             'dbStatus': db_status,
             'redisStatus': redis_status,
             'celeryWorkers': celery_workers,
@@ -255,6 +275,7 @@ class AdminBackupStatusView(views.APIView):
         backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
         state_file = backups_dir / 'scheduler_state.json'
         restore_file = backups_dir / 'latest_restore_test.json'
+        success_restore_file = backups_dir / 'last_successful_restore.json'
 
         scheduler_state = {}
         if state_file.exists():
@@ -271,6 +292,16 @@ class AdminBackupStatusView(views.APIView):
                     last_restore_test = json.load(f)
             except Exception:
                 pass
+
+        last_successful_restore = None
+        if success_restore_file.exists():
+            try:
+                with open(success_restore_file, 'r', encoding='utf-8') as f:
+                    last_successful_restore = json.load(f)
+            except Exception:
+                pass
+        elif last_restore_test and last_restore_test.get('status') == 'PASSED':
+            last_successful_restore = last_restore_test
 
         total_backups = 0
         total_size = 0
@@ -306,7 +337,7 @@ class AdminBackupStatusView(views.APIView):
         scheduler_active = scheduler_state.get('status') == 'ACTIVE'
         if not scheduler_active:
             health = 'WARNING'
-            alerts.append('Backup scheduler is not reporting ACTIVE status.')
+            alerts.append('Backup Scheduler đang không hoạt động (Inactive).')
 
         if total_backups == 0:
             health = 'WARNING'
@@ -321,20 +352,35 @@ class AdminBackupStatusView(views.APIView):
             except Exception:
                 pass
 
+        # Latest Restore Test Check
         if last_restore_test:
             if last_restore_test.get('status') != 'PASSED':
                 health = 'ERROR'
-                alerts.append(f"Bài kiểm thử phục hồi gần nhất thất bại: {last_restore_test.get('error')}")
+                alerts.append(f"Kiểm thử phục hồi gần nhất THẤT BẠI: {last_restore_test.get('error')}")
             else:
                 alerts.append(f"Kiểm thử khôi phục phân vùng thử nghiệm: ĐẠT (RTO {last_restore_test.get('rto_seconds')}s, khớp 100% bảng & dòng).")
-
-        alerts.append('Chính sách lưu trữ: Tự động giữ 7 ngày gần nhất, mã hóa chuẩn AES-256.')
-
-        offsite = (latest_backup or {}).get('offsite', {'status': 'NOT_CONFIGURED'})
-        if offsite.get('status') not in ('UPLOADED', 'COMPLETED'):
+        else:
             if health == 'HEALTHY':
                 health = 'WARNING'
-            alerts.append(f"Offsite backup is {offsite.get('status', 'NOT_CONFIGURED')}.")
+            alerts.append('Chưa có bài kiểm thử phục hồi nào được thực hiện trên phân vùng thử nghiệm.')
+
+        alerts.append('Chính sách lưu trữ: Tự động giữ 7 ngày gần nhất, mã hóa chuẩn AES-256-GCM.')
+
+        raw_offsite = (latest_backup or {}).get('offsite', {})
+        offsite_status_val = raw_offsite.get('status', 'NOT_CONFIGURED')
+        if offsite_status_val in ('DISABLED', 'NOT_CONFIGURED') or not offsite_status_val:
+            offsite = {'status': 'NOT_CONFIGURED', 'detail': 'Chưa cấu hình tài khoản/Bucket S3 lưu trữ ngoài site.'}
+            if health == 'HEALTHY':
+                health = 'WARNING'
+            alerts.append('Offsite Backup: CHƯA CẤU HÌNH (NOT CONFIGURED - Cần thông tin S3 Bucket/Credentials).')
+        elif offsite_status_val in ('UPLOADED', 'COMPLETED', 'VERIFIED'):
+            offsite = {'status': 'VERIFIED', 'bucket': raw_offsite.get('bucket')}
+        else:
+            offsite = {'status': offsite_status_val, 'error': raw_offsite.get('error')}
+            if health == 'HEALTHY':
+                health = 'WARNING'
+            alerts.append(f"Offsite backup trạng thái: {offsite_status_val}.")
+
         storage = shutil.disk_usage(backups_dir if backups_dir.exists() else BACKEND_DIR)
 
         return Response({
@@ -345,7 +391,9 @@ class AdminBackupStatusView(views.APIView):
             'totalSizeMB': round(total_size / (1024 * 1024), 2),
             'retentionDays': scheduler_state.get('retention_days', 7),
             'encryptionEnabled': scheduler_state.get('encryption_enabled', True),
+            'encryptionAlgorithm': 'AES-256-GCM',
             'lastRestoreTest': last_restore_test,
+            'lastSuccessfulRestore': last_successful_restore,
             'schedulerActive': scheduler_active,
             'offsiteStatus': offsite,
             'storageCapacity': {'totalBytes': storage.total, 'freeBytes': storage.free, 'usedBytes': storage.used},
@@ -365,11 +413,26 @@ class AdminBackupVerifyView(views.APIView):
         from scripts.restore_database import run_restore
 
         backups_dir = Path(os.environ.get('BACKUP_STORAGE_DIR', BACKEND_DIR / 'backups'))
+        lock_file = backups_dir / ".restore_test_in_progress.lock"
+
+        # Concurrency Lock Guard
+        if lock_file.exists():
+            try:
+                if time.time() - lock_file.stat().st_mtime < 300:
+                    return Response(
+                        {'success': False, 'error': 'Một tiến trình kiểm thử phục hồi khác đang được thực thi. Vui lòng đợi trong giây lát.'},
+                        status=status.HTTP_429_TOO_MANY_REQUESTS
+                    )
+                else:
+                    lock_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
         backup_id = request.data.get('backup_id')
 
         if backup_id:
-            if Path(backup_id).name != backup_id or not backup_id.startswith('backup_'):
-                return Response({'success': False, 'error': 'Invalid backup identifier.'}, status=status.HTTP_400_BAD_REQUEST)
+            if Path(backup_id).name != backup_id or not backup_id.startswith('backup_') or '..' in backup_id:
+                return Response({'success': False, 'error': 'Mã định danh bản sao lưu không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
             target_backup_dir = backups_dir / backup_id
         else:
             folders = sorted(backups_dir.glob('backup_*'))
@@ -380,17 +443,73 @@ class AdminBackupVerifyView(views.APIView):
         if not target_backup_dir.exists():
             return Response({'success': False, 'error': f'Thư mục sao lưu {backup_id} không tồn tại.'}, status=status.HTTP_404_NOT_FOUND)
 
+        restore_database = getattr(settings, 'BACKUP_RESTORE_TEST_DB', os.environ.get('BACKUP_RESTORE_TEST_DB', 'munashi_restore_sandbox'))
+        is_postgres = 'postgresql' in settings.DATABASES['default']['ENGINE']
+
+        # Safety Guard: Check against production database overwrite
+        if is_postgres:
+            prod_db = str(settings.DATABASES['default'].get('NAME', '')).strip().lower()
+            if not restore_database:
+                error_msg = 'BACKUP_RESTORE_TEST_DB must name a pre-created isolated restore database.'
+                self._record_failure(backups_dir, target_backup_dir.name, error_msg, str(restore_database))
+                from apps.audit.models import AuditEvent
+                AuditEvent.log(action='BACKUP_VERIFY', resource_type='system_backup', resource_id=target_backup_dir.name, changes={'error': error_msg}, request=request, status='FAILED')
+                return Response({'success': False, 'error': error_msg}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+            if restore_database.strip().lower() == prod_db:
+                error_msg = f"CẢNH BÁO BẢO MẬT: Database khôi phục '{restore_database}' trùng với database đang vận hành '{prod_db}'. Thao tác bị nghiêm cấm."
+                self._record_failure(backups_dir, target_backup_dir.name, error_msg, restore_database)
+                from apps.audit.models import AuditEvent
+                AuditEvent.log(action='BACKUP_VERIFY', resource_type='system_backup', resource_id=target_backup_dir.name, changes={'error': error_msg}, request=request, status='FAILED')
+                return Response({'success': False, 'error': error_msg}, status=status.HTTP_400_BAD_REQUEST)
+
         try:
-            # Runs non-destructively against sandbox target
-            restore_database = os.environ.get('BACKUP_RESTORE_TEST_DB')
-            if 'postgresql' in settings.DATABASES['default']['ENGINE'] and not restore_database:
-                return Response(
-                    {'success': False, 'error': 'BACKUP_RESTORE_TEST_DB must name a pre-created isolated restore database.'},
-                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
-                )
+            lock_file.parent.mkdir(parents=True, exist_ok=True)
+            lock_file.touch()
+
             verify_res = run_restore(target_backup_dir, target_postgres_db=restore_database)
             from apps.audit.models import AuditEvent
-            AuditEvent.log(action='BACKUP_VERIFY', resource_type='system_backup', resource_id=target_backup_dir.name, changes={'status': verify_res.get('status')}, request=request, status='SUCCESS' if verify_res.get('status') == 'PASSED' else 'FAILED')
+
+            is_passed = verify_res.get('status') == 'PASSED'
+            AuditEvent.log(
+                action='BACKUP_VERIFY',
+                resource_type='system_backup',
+                resource_id=target_backup_dir.name,
+                changes={'status': verify_res.get('status'), 'rto_seconds': verify_res.get('rto_seconds'), 'target_db': restore_database},
+                request=request,
+                status='SUCCESS' if is_passed else 'FAILED'
+            )
+
+            if not is_passed:
+                return Response({'success': False, 'error': verify_res.get('error', 'Kiểm thử phục hồi thất bại.'), 'restore_test': verify_res}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
             return Response({'success': True, 'restore_test': verify_res})
         except Exception as e:
+            self._record_failure(backups_dir, target_backup_dir.name, str(e), str(restore_database))
+            from apps.audit.models import AuditEvent
+            AuditEvent.log(action='BACKUP_VERIFY', resource_type='system_backup', resource_id=target_backup_dir.name, changes={'error': str(e)}, request=request, status='FAILED')
             return Response({'success': False, 'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        finally:
+            lock_file.unlink(missing_ok=True)
+
+    def _record_failure(self, backups_dir: Path, backup_id: str, error_message: str, target_db: str):
+        report_file = backups_dir / "latest_restore_test.json"
+        try:
+            report_file.parent.mkdir(parents=True, exist_ok=True)
+            failure_record = {
+                "backup_id": backup_id,
+                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "status": "FAILED",
+                "rto_seconds": 0.0,
+                "checksum_verified": False,
+                "integrity_verified": False,
+                "tables_verified": 0,
+                "rows_verified": 0,
+                "media_files_verified": 0,
+                "target_db": target_db,
+                "error": error_message
+            }
+            with open(report_file, "w", encoding="utf-8") as f:
+                json.dump(failure_record, f, indent=2)
+        except Exception:
+            pass

@@ -57,6 +57,7 @@ services:
     environment:
       - DEBUG=False
       - DJANGO_DEBUG=False
+      - BACKUP_RESTORE_TEST_DB=${BACKUP_RESTORE_TEST_DB:-munashi_restore_sandbox}
     depends_on:
       munashi-db:
         condition: service_healthy

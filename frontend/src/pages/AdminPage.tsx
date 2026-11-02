@@ -105,6 +105,20 @@ export const AdminPage: React.FC = () => {
   const storageLimitGB = (metrics.storageLimitBytes / (1024 * 1024 * 1024)).toFixed(0);
   const storagePct = Math.round((metrics.storageUsedBytes / metrics.storageLimitBytes) * 100);
 
+  const getReleaseBadge = () => {
+    const status = metrics.releaseStatus;
+    if (status === 'PRODUCTION DEGRADED' || metrics.serverStatus === 'degraded' || backupStatus?.health === 'ERROR' || backupStatus?.lastRestoreTest?.status === 'FAILED') {
+      return <Badge variant="danger">PRODUCTION DEGRADED</Badge>;
+    }
+    if (status === 'CONDITIONAL RELEASE CANDIDATE' || backupStatus?.health === 'WARNING' || backupStatus?.offsiteStatus?.status === 'NOT_CONFIGURED') {
+      return <Badge variant="warning">CONDITIONAL RELEASE CANDIDATE</Badge>;
+    }
+    if (status === 'PRODUCTION READY' && backupStatus?.health === 'HEALTHY') {
+      return <Badge variant="success">PRODUCTION READY</Badge>;
+    }
+    return <Badge variant="warning">{status || 'CONDITIONAL RELEASE CANDIDATE'}</Badge>;
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -112,10 +126,10 @@ export const AdminPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">Quản trị Hệ thống & Giám sát Hạ tầng (Administration)</h1>
-            <Badge variant="success">PRODUCTION READY</Badge>
+            {getReleaseBadge()}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Giám sát trạng thái máy chủ, CSDL PostGIS, tiến trình Celery, sao lưu mã hóa AES-256 và kiểm thử khôi phục tự động
+            Giám sát trạng thái máy chủ, CSDL PostGIS, tiến trình Celery, sao lưu mã hóa AES-256-GCM và kiểm thử khôi phục tự động
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -331,17 +345,19 @@ export const AdminPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card id="card-backup-health" className="flex items-center gap-4">
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                backupStatus?.health === 'HEALTHY' ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+                backupStatus?.health === 'HEALTHY' ? 'bg-emerald-50 text-emerald-600' : backupStatus?.health === 'ERROR' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'
               }`}>
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <div>
                 <div className="text-xs text-slate-500 font-medium">Trạng thái Sao lưu</div>
                 <div className="text-sm font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
-                  <span className={`w-2 h-2 rounded-full ${backupStatus?.health === 'HEALTHY' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  {backupStatus?.health === 'HEALTHY' ? 'LÀNH MẠNH' : 'CẢNH BÁO'}
+                  <span className={`w-2 h-2 rounded-full ${backupStatus?.health === 'HEALTHY' ? 'bg-emerald-500' : backupStatus?.health === 'ERROR' ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                  {backupStatus?.health === 'HEALTHY' ? 'LÀNH MẠNH' : backupStatus?.health === 'ERROR' ? 'LỖI' : 'CẢNH BÁO'}
                 </div>
-                <span className="text-[10px] text-slate-400">Mã hóa AES-256 • Tự động 24h</span>
+                <span className="text-[10px] text-slate-400">
+                  {backupStatus?.encryptionAlgorithm || 'AES-256-GCM'} • Tự động 24h
+                </span>
               </div>
             </Card>
 
@@ -385,15 +401,31 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <div className="text-xs text-slate-500 font-medium">Khôi phục thử nghiệm (RTO)</div>
-                <div className="text-xs font-bold text-purple-600 mt-0.5">
-                  {backupStatus?.lastRestoreTest?.status === 'PASSED' 
-                    ? `ĐẠT • ${backupStatus.lastRestoreTest.rto_seconds}s` 
-                    : 'Chưa chạy kiểm thử'}
+                <div className="text-xs font-bold mt-0.5">
+                  {backupStatus?.lastRestoreTest?.status === 'PASSED' ? (
+                    <span className="text-emerald-600 font-bold">
+                      ĐẠT • {backupStatus.lastRestoreTest.rto_seconds}s
+                    </span>
+                  ) : backupStatus?.lastRestoreTest?.status === 'FAILED' ? (
+                    <span className="text-rose-600 font-bold">
+                      THẤT BẠI
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">Chưa chạy kiểm thử</span>
+                  )}
                 </div>
-                <span className="text-[10px] text-slate-400">
-                  {backupStatus?.lastRestoreTest?.tables_verified 
+                <span className="text-[10px] text-slate-400 block truncate max-w-[180px]" title={
+                  backupStatus?.lastSuccessfulRestore 
+                    ? `Đạt gần nhất: ${backupStatus.lastSuccessfulRestore.rto_seconds}s (${backupStatus.lastSuccessfulRestore.tables_verified} bảng)`
+                    : backupStatus?.lastRestoreTest?.tables_verified 
                     ? `${backupStatus.lastRestoreTest.tables_verified} bảng khớp 100%` 
-                    : 'Sandbox Parity OK'}
+                    : 'Sandbox: munashi_restore_sandbox'
+                }>
+                  {backupStatus?.lastSuccessfulRestore 
+                    ? `Đạt: ${backupStatus.lastSuccessfulRestore.rto_seconds}s (${backupStatus.lastSuccessfulRestore.tables_verified} bảng)`
+                    : backupStatus?.lastRestoreTest?.tables_verified 
+                    ? `${backupStatus.lastRestoreTest.tables_verified} bảng khớp 100%` 
+                    : 'Sandbox: munashi_restore_sandbox'}
                 </span>
               </div>
             </Card>
@@ -401,13 +433,13 @@ export const AdminPage: React.FC = () => {
 
           {/* Safeguard & Policy Banner */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-start gap-3">
-            <ShieldAlert className="w-5 h-5 text-primary-600 flex-shrink-0 mt-0.5" />
+            <ShieldAlert className="w-5 h-5 text-teal-600 flex-shrink-0 mt-0.5" />
             <div className="text-xs text-slate-600 space-y-1">
               <div className="font-semibold text-slate-900">
                 Cơ chế Bảo vệ & Phân vùng Khôi phục Thử nghiệm Độc lập (Sandbox Isolation Safeguard)
               </div>
               <p>
-                Tiến trình kiểm thử phục hồi chạy hoàn toàn trong thư mục cách ly <code>backend/backups/sandbox_restore/</code> mà không bao giờ ghi đè cơ sở dữ liệu vận hành chính. Mọi bản sao lưu đều được ký mã băm SHA-256 và mã hóa đối xứng AES-256 (Fernet).
+                Tiến trình kiểm thử phục hồi chạy hoàn toàn trong database cách ly <code>munashi_restore_sandbox</code> và thư mục media thử nghiệm mà không bao giờ ghi đè cơ sở dữ liệu vận hành chính. Mọi bản sao lưu đều được ký mã băm SHA-256 và mã hóa đối xứng AES-256-GCM với chứng thực toàn vẹn.
               </p>
               {backupStatus?.alerts && backupStatus.alerts.length > 0 && (
                 <div className="pt-1 text-[11px] text-slate-500 flex flex-wrap gap-2">
@@ -431,10 +463,10 @@ export const AdminPage: React.FC = () => {
                   id="chk-encrypt-backup"
                   checked={encryptBackup}
                   onChange={(e) => setEncryptBackup(e.target.checked)}
-                  className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                  className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                 />
                 <Lock className="w-3.5 h-3.5 text-slate-500" />
-                Mã hóa AES-256 (Fernet Encryption)
+                Mã hóa AES-256-GCM (Authenticated Encryption)
               </label>
               <span className="text-slate-300">|</span>
               <span className="text-xs text-slate-500">Chính sách lưu: Tự động giữ 7 ngày gần nhất</span>
@@ -605,10 +637,11 @@ export const AdminPage: React.FC = () => {
               <div className="font-semibold text-slate-800">Các bước kiểm thử tự động:</div>
               <ul className="list-disc pl-4 space-y-1 text-[11px]">
                 <li>Xác thực mã băm SHA-256 của tệp sao lưu.</li>
-                <li>Giải mã AES-256 (nếu bản lưu được mã hóa).</li>
-                <li>Khôi phục vào CSDL thử nghiệm độc lập (không chạm vào CSDL thật).</li>
-                <li>Thực hiện <code>PRAGMA integrity_check</code>.</li>
+                <li>Giải mã AES-256-GCM (nếu bản lưu được mã hóa).</li>
+                <li>Khôi phục vào CSDL thử nghiệm độc lập <code>munashi_restore_sandbox</code> (không chạm vào CSDL thật).</li>
+                <li>Kiểm tra tính toàn vẹn cấu trúc CSDL và PostGIS.</li>
                 <li>Đối chiếu khớp 100% số lượng dòng trên tất cả các bảng.</li>
+                <li>Khôi phục và đối chiếu checksum tệp media đính kèm.</li>
                 <li>Đo lường thời gian khôi phục RTO (Recovery Time Objective).</li>
               </ul>
             </div>

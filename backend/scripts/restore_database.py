@@ -103,10 +103,20 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
 
     # Set default isolated targets if not provided
     is_postgres = "postgresql" in engine
-    if is_postgres and not target_postgres_db:
-        raise ValueError("PostgreSQL restores require --target-postgres-db naming an existing isolated database.")
-    if target_postgres_db and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", target_postgres_db):
-        raise ValueError("Invalid PostgreSQL database name.")
+    if is_postgres:
+        if not target_postgres_db:
+            raise ValueError("PostgreSQL restores require target_postgres_db naming an existing isolated database.")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", target_postgres_db):
+            raise ValueError("Invalid PostgreSQL database name.")
+        
+        # CRITICAL SAFETY GUARD: Prevent accidental restore over active operational database
+        prod_db = os.environ.get("POSTGRES_DB", "").strip().lower()
+        if prod_db and target_postgres_db.strip().lower() == prod_db:
+            raise RuntimeError(
+                f"CRITICAL SAFETY VIOLATION: Target database '{target_postgres_db}' matches active operational database. "
+                "Restoring directly over production database is strictly prohibited."
+            )
+
     if target_db is None:
         target_db = BACKEND_DIR / "backups" / "sandbox_restore" / "restored_test_database.sqlite3"
     if target_media is None:
@@ -173,22 +183,45 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
             django.setup()
             from django.conf import settings
             db_config = settings.DATABASES["default"]
+
+            # Double-check safety against active database from Django settings
+            active_db_name = str(db_config.get("NAME", "")).strip().lower()
+            if target_postgres_db.strip().lower() == active_db_name:
+                raise RuntimeError(
+                    f"CRITICAL SAFETY VIOLATION: Target database '{target_postgres_db}' matches active operational database. "
+                    "Restoring directly over production database is strictly prohibited."
+                )
+
             pg_restore = shutil.which("pg_restore")
             if not pg_restore:
                 raise RuntimeError("pg_restore was not found in PATH.")
+            psql = shutil.which('psql')
+            if not psql:
+                raise RuntimeError("psql client utility was not found in PATH.")
+
             env = os.environ.copy()
             if db_config.get("PASSWORD"):
                 env["PGPASSWORD"] = db_config["PASSWORD"]
 
+            # Verify that target sandbox database exists before running DROP SCHEMA
+            check_db_cmd = [
+                psql, "-h", str(db_config.get("HOST") or "127.0.0.1"),
+                "-p", str(db_config.get("PORT") or 5432),
+                "-U", str(db_config.get("USER")),
+                "-d", str(db_config.get("NAME")),
+                "-tAc", f"SELECT 1 FROM pg_database WHERE datname='{target_postgres_db}';"
+            ]
+            check_res = subprocess.run(check_db_cmd, env=env, capture_output=True, text=True, timeout=10)
+            if check_res.returncode != 0 or check_res.stdout.strip() != "1":
+                raise RuntimeError(f"Target sandbox database '{target_postgres_db}' does not exist in PostgreSQL. Please pre-create it.")
+
             # Clean public schema and ensure postgis extension exists in the target isolated database
-            psql = shutil.which('psql')
-            if psql:
-                subprocess.run(
-                    [psql, "-h", db_config.get("HOST") or "127.0.0.1",
-                     "-p", str(db_config.get("PORT") or 5432), "-U", db_config.get("USER"),
-                     "-d", target_postgres_db, "-c", "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; CREATE EXTENSION IF NOT EXISTS postgis;"],
-                    env=env, capture_output=True, text=True, timeout=30
-                )
+            subprocess.run(
+                [psql, "-h", db_config.get("HOST") or "127.0.0.1",
+                 "-p", str(db_config.get("PORT") or 5432), "-U", db_config.get("USER"),
+                 "-d", target_postgres_db, "-c", "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; CREATE EXTENSION IF NOT EXISTS postgis;"],
+                env=env, capture_output=True, text=True, timeout=30
+            )
             cmd = [pg_restore, "-h", db_config.get("HOST") or "127.0.0.1",
                    "-p", str(db_config.get("PORT") or 5432), "-U", db_config.get("USER"),
                    "-d", target_postgres_db, "--no-owner", "--no-privileges", "--exit-on-error",
@@ -310,6 +343,12 @@ def run_restore(backup_dir: Path, target_db: Path = None, target_media: Path = N
     report_file.parent.mkdir(parents=True, exist_ok=True)
     with open(report_file, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
+
+    # If test passed, record it as last_successful_restore.json
+    if result.get("status") == "PASSED":
+        success_file = BACKEND_DIR / "backups" / "last_successful_restore.json"
+        with open(success_file, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=2)
 
     return result
 

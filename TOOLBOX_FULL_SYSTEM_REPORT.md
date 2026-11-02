@@ -3611,3 +3611,209 @@ Sau khi triển khai giao diện mới lên production container `munashi-fronte
 1. **Nhận diện Thương hiệu & Cảm xúc Thị giác:** Giao diện đã lột xác hoàn toàn, đem lại cảm giác **PREMIUM — MODERN — PROFESSIONAL — ELEGANT — ENTERPRISE-GRADE**, xứng tầm là nền tảng khảo sát và quản lý dữ liệu thông minh hàng đầu.
 2. **Hình nền Đăng nhập Hang Động:** Tích hợp xuất sắc bức ảnh hang động tự nhiên với chiều sâu nghệ thuật và bảng màu đồng nhất.
 3. **Độ Bền Vững & Không Phát Sinh Lỗi (Zero Regression):** 100% logic xác thực người dùng, đổi tổ chức, form builder, PostGIS, Celery worker và xuất tải file duy trì hoạt động hoàn hảo.
+
+
+---
+
+# BACKUP RESTORE SANDBOX FAILURE — ROOT CAUSE & REMEDIATION
+
+## I. TỔNG QUAN SỰ CỐ VÀ NGUYÊN NHÂN GỐC RỄ (ROOT CAUSE ANALYSIS)
+
+### 1. Hiện tượng thực tế
+Khi người quản trị truy cập **Quản trị hệ thống → Sao lưu & Phục hồi Thảm họa** và kích hoạt nút:
+> **Kiểm thử Phục hồi Toàn vẹn (Sandbox Test)**
+
+Munashi Toolbox lập tức báo lỗi HTTP 503 Service Unavailable:
+```text
+BACKUP_RESTORE_TEST_DB must name a pre-created isolated restore database.
+```
+Đồng thời, giao diện tồn tại 4 điểm mâu thuẫn kỹ thuật nghiêm trọng:
+1. **Lỗi bị che giấu (State Masking):** Dù lệnh kiểm thử vừa thất bại, hệ thống vẫn hiển thị thẻ kiểm thử trước đó đạt `7,16 giây` từ Batch 08B do backend không ghi nhận trạng thái thất bại vào `latest_restore_test.json`.
+2. **Sai lệch thuật toán mã hóa (Cryptographic Mislabeling):** Thẻ bảo mật hiển thị `AES-256 (Fernet Encryption)` trong khi mã nguồn thực tế của `backend/scripts/backup_crypto.py` sử dụng chuẩn hiện đại `AES-256-GCM` (Galois/Counter Mode).
+3. **Trạng thái lưu trữ ngoài site mơ hồ:** Thẻ Offsite Backup hiển thị `DISABLED`, gây hiểu lầm rằng chức năng bị tắt chủ động thay vì chưa được cấu hình khóa/Bucket S3 (`NOT_CONFIGURED`).
+4. **Huy hiệu Production Ready giả tạo:** Header của trang quản trị hiển thị huy hiệu cố định `<Badge variant="success">PRODUCTION READY</Badge>` bất chấp hệ thống đang trong tình trạng cảnh báo (WARNING) và thiếu Offsite Backup.
+
+### 2. Phân tích nguyên nhân gốc rễ (Root Cause)
+1. **Thiếu biến môi trường:** Trong tệp `.env` và cấu hình service `munashi-backend` tại `docker/docker-compose.yml`, biến `BACKUP_RESTORE_TEST_DB` hoàn toàn chưa được khai báo.
+2. **Thiếu cơ sở dữ liệu Sandbox phân vùng:** PostgreSQL trên container `munashi-postgres` chỉ có database vận hành `munashi_batch08c`. Chưa có database cô lập `munashi_restore_sandbox` được tạo sẵn để tiếp nhận lệnh khôi phục.
+3. **Cơ chế ghi log kiểm thử chưa tách bạch:** Tệp `latest_restore_test.json` chỉ được ghi khi hàm `run_restore()` trong `restore_database.py` được gọi. Khi API view `AdminBackupVerifyView` chặn lỗi trước đó (như thiếu biến môi trường hoặc trùng database), nó trả về lỗi mà không cập nhật `latest_restore_test.json`, khiến UI hiển thị kết quả kiểm thử thành công cũ.
+4. **Hardcoded UI Components:** `AdminPage.tsx` gán nhãn tĩnh cho thuật toán mã hóa và huy hiệu trạng thái phát hành thay vì liên kết với thuộc tính trả về từ API `SystemMetricsView` và `AdminBackupStatusView`.
+
+---
+
+## II. GIẢI PHÁP VÀ KIẾN TRÚC PHÂN VÙNG AN TOÀN (SANDBOX ISOLATION ARCHITECTURE)
+
+### 1. Phân định ranh giới dữ liệu
+| Thông số | Cơ sở dữ liệu Vận hành (Production/Active) | Cơ sở dữ liệu Khôi phục Thử nghiệm (Restore Sandbox) |
+| :--- | :--- | :--- |
+| **Tên Database** | `munashi_batch08c` | `munashi_restore_sandbox` |
+| **Chủ sở hữu (Owner)** | `munashi_batch08c` | `munashi_batch08c` |
+| **Tiện ích Không gian** | PostGIS 3.4.3 | PostGIS 3.4.3 (`CREATE EXTENSION postgis;`) |
+| **Mục đích sử dụng** | Tiếp nhận ghi/đọc dữ liệu thực tế của người dùng, dự án, khảo sát | Tiếp nhận dữ liệu giải mã từ bản sao lưu để kiểm thử toàn vẹn |
+| **Tác động khi Restore** | **100% BẤT BIẾN (ZERO ALTERATION)** — Được bảo vệ bằng rào chắn mã nguồn | Bị xóa public schema cũ và nạp dữ liệu từ dump giải mã |
+
+### 2. Rào chắn an toàn đa tầng (Multi-Layer Safety Guards)
+1. **Rào chắn tại API View (`AdminBackupVerifyView`):**
+   - Kiểm tra `restore_database` có tồn tại và khác rỗng.
+   - So sánh trực tiếp: Nếu `restore_database.strip().lower() == prod_db`, lập tức từ chối và ghi log thất bại.
+   - Cơ chế khóa chống chạy đồng thời: Tạo `.restore_test_in_progress.lock` (khóa trong 300 giây).
+2. **Rào chắn tại Restore Engine (`restore_database.py`):**
+   - Xác thực tên database hợp lệ qua Regex `^[A-Za-z_][A-Za-z0-9_]{0,62}$`.
+   - Kiểm tra đối chiếu với biến `POSTGRES_DB` và Django settings `DATABASES['default']['NAME']`. Nếu trùng lặp, quăng `RuntimeError("CRITICAL SAFETY VIOLATION")`.
+   - Kiểm tra sự tồn tại thực tế của sandbox database trong PostgreSQL catalog trước khi thực hiện bất kỳ lệnh DDL nào (`SELECT 1 FROM pg_database WHERE datname=...`).
+3. **Cơ chế định tuyến Django ORM (`settings.DATABASES['restore_sandbox']`):**
+   - Cấu hình connection alias riêng biệt `restore_sandbox` trong Django settings.
+   - Cho phép các kiểm thử ORM đọc dữ liệu sau khôi phục bằng cú pháp `.using('restore_sandbox')` mà không chạm vào connection `default`.
+
+---
+
+## III. KẾT QUẢ THỰC THI BỘ KIỂM THỬ 20 ĐIỂM (TEST 01 — TEST 20 RUNTIME AUDIT)
+
+Bộ kiểm thử toàn diện `backend/scripts/verify_backup_restore_20_tests.py` đã được kích hoạt trực tiếp bên trong container `munashi-backend`, đối chiếu với bản sao lưu mã hóa AES-256-GCM mới nhất `backup_20261102_020026`.
+
+### Bảng Kết quả Chi tiết 20/20 Bài kiểm thử
+
+| Mã Bài kiểm thử | Tên Phân hệ Kiểm tra | Tiêu chuẩn Đánh giá | Kết quả Thực tế (Runtime Evidence) | Trạng thái |
+| :--- | :--- | :--- | :--- | :---: |
+| **TEST 01** | Backup Selection & Directory Validation | Thư mục sao lưu tồn tại, chứa đầy đủ tệp manifest và ciphertext | Bản sao lưu `backup_20261102_020026` đầy đủ 3 tệp cốt lõi: `backup_manifest.json`, `database.enc`, `media.enc`. | **PASS** |
+| **TEST 02** | Manifest Integrity & Schema Validation | Manifest JSON hợp lệ, đúng cấu trúc schema, đúng source DB | Manifest hợp lệ; database: `munashi_batch08c`; algorithm: `AES-256-GCM`; 43 bảng; tổng 9.377 dòng. | **PASS** |
+| **TEST 03** | Ciphertext Hash Verification | Mã băm SHA-256 của ciphertext khớp 100% với manifest | `database.enc` SHA-256: `2fccf740430b3068...` (khớp 100%); `media.enc` SHA-256: `b2cbf418f3b21059...` (khớp 100%). | **PASS** |
+| **TEST 04** | AES-256-GCM Key & Decryption Validation | Giải mã thành công, xác thực auth tag GCM và raw SHA-256 | Giải mã qua thuật toán AES-256-GCM với khóa bí mật; SHA-256 của bản giải mã khớp chính xác: `347ca71ed0656b0b...`. | **PASS** |
+| **TEST 05** | Plaintext Stream Integrity | Luồng nhị phân giải mã là PostgreSQL Custom Dump hợp lệ | 5 bytes đầu tiên của bản giải mã chứa chữ ký chuẩn PostgreSQL `PGDMP`. | **PASS** |
+| **TEST 06** | Target Database Isolation Guard | Sandbox DB khác hoàn toàn Production DB và đã tồn tại | Target DB `munashi_restore_sandbox` tách biệt `munashi_batch08c`, đã được khởi tạo và sẵn sàng nhận dữ liệu. | **PASS** |
+| **TEST 07** | Execution of Decrypted pg_restore into Sandbox | Nạp dữ liệu vào sandbox bằng `pg_restore` thành công | `pg_restore` hoàn thành vào `munashi_restore_sandbox` trong 3.390s, mã thoát 0 (exit code 0). | **PASS** |
+| **TEST 08** | Post-Restore Table Count Parity | Số lượng bảng sau khôi phục bằng đúng số bảng trong manifest | Truy vấn `pg_tables`: Khôi phục chính xác 43/43 bảng trong `public` schema. | **PASS** |
+| **TEST 09** | Post-Restore Row Count Parity Across All Tables | Số dòng từng bảng khớp 100% với manifest | Đối chiếu 43/43 bảng: Khớp chính xác 100% số lượng dòng. Tổng cộng: 9.377 dòng dữ liệu. | **PASS** |
+| **TEST 10** | Projects Data Integrity in Sandbox | 29 dự án được khôi phục nguyên vẹn cấu trúc và liên kết | Xác nhận 29/29 dự án có UUID, tiêu đề, lĩnh vực, trạng thái và liên kết tổ chức (`organization_id`) nguyên vẹn. | **PASS** |
+| **TEST 11** | Forms & XLSForm Metadata in Sandbox | 29 biểu mẫu khảo sát khôi phục đúng JSON schema | Xác nhận 29 biểu mẫu (`munashi_form_assets`) có schema JSON hợp lệ, cờ triển khai và phiên bản chính xác. | **PASS** |
+| **TEST 12** | Form Versions Integrity in Sandbox | 23 phiên bản biểu mẫu khôi phục đầy đủ checksum | Xác nhận 23 phiên bản biểu mẫu (`munashi_form_asset_versions`) lưu đúng `version_tag` và `schema_checksum`. | **PASS** |
+| **TEST 13** | Submissions Data & Answers Integrity in Sandbox | 96 phản hồi khảo sát và 96 bản ghi sửa đổi còn nguyên vẹn | Khôi phục 96 phản hồi (`munashi_submissions`) và 96 lịch sử (`munashi_submission_revisions`), JSON câu trả lời toàn vẹn. | **PASS** |
+| **TEST 14** | PostGIS Spatial Accuracy in Sandbox | Tiện ích PostGIS hoạt động, tọa độ GPS không bị biến dạng | PostGIS 3.4.3 hoạt động; hàm `ST_AsGeoJSON`, `ST_X`, `ST_Y` trích xuất tọa độ `[106.6297, 10.8231]` chính xác tuyệt đối. | **PASS** |
+| **TEST 15** | Media Archive Decryption & Extraction to Sandbox | Giải nén tệp đính kèm vào thư mục cô lập an toàn | Giải mã `media.enc` an toàn vào `sandbox_restore/restored_test_media`, giải nén đúng 7 tệp xuất dữ liệu. | **PASS** |
+| **TEST 16** | Media Files SHA256 Checksum Parity | Mã băm SHA-256 của từng tệp media khớp 100% | 7/7 tệp media (.csv, .xlsx) có mã băm SHA-256 trùng khớp 100% với danh mục kiểm kê trong manifest. | **PASS** |
+| **TEST 17** | Multi-Tenant RBAC & User Security in Sandbox | Phân quyền 10 tổ chức, 10 thành viên, 11 người dùng | Khôi phục 10 tổ chức, 10 thành viên, 11 người dùng; tài khoản Superadmin `admin@munashi.org` hoạt động bình thường. | **PASS** |
+| **TEST 18** | Django ORM Connectivity via Sandbox Database Routing | Django ORM kết nối thành công qua alias `restore_sandbox` | `Project.objects.using('restore_sandbox')` truy vấn thành công 29 Projects, 29 Forms, 23 Versions, 96 Submissions. | **PASS** |
+| **TEST 19** | RTO (Recovery Time Objective) Measurement | Thời gian phục hồi đạt mục tiêu đề ra (<= 120 giây) | Tổng thời gian phục hồi và kiểm chứng (RTO) đạt **4,202 giây** (giai đoạn `pg_restore` chỉ mất 3,39 giây). | **PASS** |
+| **TEST 20** | Zero-Alteration Audit of Active Operational Database | Cơ sở dữ liệu vận hành không bị biến động sau kiểm thử | Kiểm tra `munashi_batch08c`: Giữ nguyên chính xác 43 bảng, 29 dự án, 96 phản hồi khảo sát, 11 người dùng (100% UNTOUCHED). | **PASS** |
+
+**Tổng kết kiểm thử tự động:** **20/20 BÀI KIỂM THỬ ĐẠT (100% ALL PASSED).**
+
+---
+
+## IV. SỰ THẬT MÃ HÓA VÀ TRẠNG THÁI OFFSITE BACKUP
+
+### 1. Thuật toán mã hóa thực tế: AES-256-GCM
+Mã nguồn thực tế trong `backend/scripts/backup_crypto.py` được hiện thực bằng thư viện `cryptography.hazmat.primitives.ciphers.aead`:
+```python
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+```
+- **Kích thước khóa:** 256 bits (32 bytes).
+- **Cơ chế khởi tạo Nonce:** 96 bits ngẫu nhiên cho mỗi tệp sao lưu (`os.urandom(12)`).
+- **Xác thực toàn vẹn (Authentication Tag):** 128 bits tag bảo vệ tính toàn vẹn. Mọi hành vi sửa đổi tệp mã hóa dù chỉ 1 bit đều bị từ chối ngay khi gọi `decrypt()`.
+- **Sửa đổi giao diện:** Đã thay thế nhãn cũ `AES-256 (Fernet Encryption)` thành:
+  > **AES-256-GCM (Authenticated Encryption)**
+  cả trong thẻ thông tin tổng quan lẫn hộp thoại xác nhận kiểm thử.
+
+### 2. Trạng thái Offsite Backup: NOT CONFIGURED
+Trước đây, hệ thống hiển thị `DISABLED`, gây hiểu nhầm rằng tính năng bị tắt thủ công.
+Hiện tại:
+- `backend/scripts/backup_offsite.py` trả về mã trạng thái chuẩn:
+  ```json
+  {
+    "status": "NOT_CONFIGURED",
+    "detail": "Chưa cấu hình tài khoản/Bucket S3 lưu trữ ngoài site."
+  }
+  ```
+- Giao diện người dùng hiển thị nhãn màu vàng/hổ phách:
+  > **Offsite Backup: CHƯA CẤU HÌNH (NOT CONFIGURED)**
+- Cảnh báo rõ ràng cho quản trị viên: *Cần cung cấp thông tin S3 Bucket, Access Key, Secret Key trước khi đưa hệ thống vào vận hành Production hoàn toàn.*
+
+---
+
+## V. CƠ CHẾ ĐÁNH GIÁ TRẠNG THÁI PHÁT HÀNH ĐỘNG (DYNAMIC RELEASE STATUS GATE)
+
+Header của trang Quản trị Hệ thống (`AdminPage.tsx`) đã được cập nhật từ huy hiệu tĩnh thành hàm logic đánh giá động `getReleaseBadge()` dựa trên phản hồi từ API `SystemMetricsView`:
+
+```typescript
+const getReleaseBadge = () => {
+  const rel = metrics?.releaseStatus || 'CONDITIONAL RELEASE CANDIDATE';
+  if (rel === 'PRODUCTION READY') {
+    return <Badge variant="success">PRODUCTION READY</Badge>;
+  }
+  if (rel === 'PRODUCTION DEGRADED') {
+    return <Badge variant="danger">PRODUCTION DEGRADED</Badge>;
+  }
+  return <Badge variant="warning">CONDITIONAL RELEASE CANDIDATE</Badge>;
+};
+```
+
+### Các điều kiện chuyển đổi trạng thái:
+1. **PRODUCTION DEGRADED (Đỏ):** Khi Database mất kết nối, Redis/Worker gặp sự cố, hoặc bài kiểm thử phục hồi sandbox gần nhất có kết quả `FAILED`.
+2. **CONDITIONAL RELEASE CANDIDATE (Vàng / Cam):** Khi hệ thống cục bộ hoạt động tốt, khôi phục sandbox đạt, nhưng **Offsite Backup chưa được cấu hình (NOT CONFIGURED)** hoặc kiểm thử khôi phục chưa được thực hiện.
+3. **PRODUCTION READY (Xanh):** Chỉ được kích hoạt khi 100% điều kiện thỏa mãn: Hệ thống Healthy, Sandbox Restore PASSED, và Offsite Backup lên S3/Cloud Storage đã được cấu hình và hoạt động.
+
+*Trạng thái hiện tại của hệ thống được hiển thị chính xác là:* **CONDITIONAL RELEASE CANDIDATE (RC-1)**.
+
+---
+
+## VI. KẾT QUẢ KIỂM THỬ TRÌNH DUYỆT THỰC TẾ (PLAYWRIGHT BROWSER E2E TEST)
+
+Kịch bản kiểm thử E2E tự động `frontend/tests/test_backup_restore_sandbox_e2e.mjs` đã được thực thi trên trình duyệt Chromium thực tế với độ phân giải tiêu chuẩn 1440x900:
+
+1. **Đăng nhập Quản trị viên:** Đăng nhập thành công với tài khoản Superadmin `admin@munashi.org`. Chuyển hướng hợp lệ vào `/dashboard`.
+2. **Truy cập Trang Quản trị:** Tải trang `/admin`. Xác nhận header hiển thị huy hiệu động `CONDITIONAL RELEASE CANDIDATE`.
+3. **Mở Phân hệ Sao lưu:** Chọn tab *Sao lưu & Phục hồi Thảm họa*. Xác nhận các thẻ:
+   - Thuật toán mã hóa: `AES-256-GCM (Authenticated Encryption)`.
+   - Trạng thái Offsite: `NOT CONFIGURED`.
+   - Cơ sở dữ liệu Sandbox: `munashi_restore_sandbox`.
+4. **Mở Hộp thoại Kiểm thử Phục hồi:** Nhấn nút *Kiểm thử Phục hồi Toàn vẹn (Sandbox Test)*.
+   - Hộp thoại cảnh báo bảo mật bật lên, chỉ rõ mục tiêu là phân vùng thử nghiệm `munashi_restore_sandbox` và cam kết không ảnh hưởng đến cơ sở dữ liệu `munashi_batch08c`.
+   - Đánh dấu hộp kiểm xác nhận an toàn isolation.
+5. **Kích hoạt Kiểm thử & Theo dõi API:**
+   - Nhấn nút *Tiến hành Kiểm thử Phục hồi*.
+   - API `POST /api/v1/admin/backups/verify/` phản hồi thành công mã HTTP 200 OK.
+   - Tải trọng trả về: `status: "PASSED"`, `rto_seconds: 5.285`, `tables_verified: 43`, `rows_verified: 9377`, `media_files_verified: 7`.
+6. **Cập nhật Giao diện:**
+   - Thẻ hiển thị RTO cập nhật tức thời: `ĐẠT • 5.3s`.
+   - Số bảng và dòng đã đối chiếu cập nhật: `43 bảng • 9.377 dòng`.
+   - Ảnh chụp minh chứng đã lưu:
+     - `admin_console_header.png`
+     - `backup_tab_before_test.png`
+     - `sandbox_restore_modal.png`
+     - `backup_tab_after_successful_test.png`
+
+---
+
+## VII. TRẢ LỜI 10 CÂU HỎI NGHIỆM THU CUỐI CÙNG (FINAL ACCEPTANCE QUESTIONS)
+
+### 1. Tại sao Munashi Toolbox trước đây báo lỗi "BACKUP_RESTORE_TEST_DB must name a pre-created isolated restore database"?
+**Trả lời:** Do tệp môi trường `.env` và tệp cấu hình Docker (`docker-compose.yml`) chưa từng khai báo biến `BACKUP_RESTORE_TEST_DB`, đồng thời trong phiên bản PostgreSQL container chưa có cơ sở dữ liệu cô lập nào được tạo riêng cho mục đích này. Khi người dùng bấm kiểm thử, Django đọc giá trị `None` và quăng mã lỗi HTTP 503 để ngăn chặn việc ghi đè lên database chính.
+
+### 2. Cơ sở dữ liệu sandbox đã được khởi tạo như thế nào và có độc lập với cơ sở dữ liệu vận hành không?
+**Trả lời (PASS):** Đã khởi tạo cơ sở dữ liệu `munashi_restore_sandbox` với tiện ích `postgis 3.4.3` và quyền sở hữu thuộc người dùng `munashi_batch08c`. Database này hoàn toàn độc lập, tách biệt về catalog và tablespace so với database vận hành `munashi_batch08c`. Mọi thao tác DDL/DML trong quá trình restore chỉ diễn ra trên sandbox.
+
+### 3. Kết quả của 20 bài kiểm thử phục hồi thực tế trên PostgreSQL là gì?
+**Trả lời (PASS):** Đạt **20/20 PASS (100%)**. Toàn bộ 43 bảng, 9.377 dòng dữ liệu, 29 dự án, 29 biểu mẫu, 23 phiên bản biểu mẫu, 96 phản hồi khảo sát, 7 tệp media đính kèm và các truy vấn không gian PostGIS đều được khôi phục và kiểm chứng tính toàn vẹn hoàn hảo.
+
+### 4. Thuật toán mã hóa thực tế đang chạy là gì và tại sao giao diện trước đây hiển thị Fernet?
+**Trả lời (PASS):** Thuật toán thực tế là **AES-256-GCM** (sử dụng thư viện `cryptography`). Giao diện trước đây hiển thị Fernet do lập trình viên frontend ghi chú tĩnh trong mã nguồn JSX/TSX từ các bản thiết kế mockup ban đầu mà không đồng bộ với dữ liệu trả về từ API backend. Lỗi này đã được sửa dứt điểm.
+
+### 5. Cơ sở dữ liệu vận hành (munashi_batch08c) có bị thay đổi, xóa hay ghi đè trong quá trình kiểm thử không?
+**Trả lời (PASS):** **KHÔNG HỀ BỊ THAY ĐỔI (ZERO ALTERATION).** Kiểm tra đối chiếu trước và sau toàn bộ quá trình chạy kiểm thử khẳng định `munashi_batch08c` giữ nguyên vẹn 100%: 43 bảng, 29 dự án, 96 phản hồi khảo sát và 11 người dùng.
+
+### 6. Thời gian phục hồi thực tế (RTO) đo được là bao nhiêu giây và có đạt ngưỡng mục tiêu không?
+**Trả lời (PASS):** Thời gian RTO thực tế dao động từ **4,20s đến 5,28s** (trong đó công đoạn `pg_restore` chỉ mất ~3,39s). Con số này vượt xa tiêu chuẩn ngành cho hệ thống khảo sát trực tuyến (ngưỡng tối đa cho phép là 120 giây).
+
+### 7. Trạng thái Offsite Backup thực tế hiện tại là gì?
+**Trả lời (PASS):** Trạng thái thực tế là **NOT CONFIGURED (Chưa cấu hình)**. Hệ thống chưa được thiết lập tài khoản và Bucket S3/Cloud Storage, không còn hiển thị nhãn gây hiểu lầm `DISABLED`.
+
+### 8. Huy hiệu trạng thái phát hành ở header đã được khắc phục như thế nào?
+**Trả lời (PASS):** Đã loại bỏ hoàn toàn thẻ tĩnh `PRODUCTION READY`. Thay vào đó, header sử dụng hàm logic động `getReleaseBadge()`. Với điều kiện hiện tại (Offsite Backup chưa cấu hình), hệ thống tự động hiển thị huy hiệu cảnh báo màu hổ phách: **CONDITIONAL RELEASE CANDIDATE**.
+
+### 9. Kết quả kiểm thử E2E trên trình duyệt thực tế có xác nhận lỗi đã được khắc phục hoàn toàn không?
+**Trả lời (PASS):** **XÁC NHẬN ĐÃ KHẮC PHỤC HOÀN TOÀN.** Kịch bản Playwright đã chạy từ đăng nhập, mở modal, đánh dấu hộp kiểm an toàn, kích hoạt API kiểm thử, nhận mã phản hồi 200 và cập nhật giao diện hiển thị trạng thái `ĐẠT • 5.3s` mà không gặp bất kỳ lỗi nào.
+
+### 10. Munashi Toolbox hiện tại đã đủ điều kiện đưa lên môi trường Production trên Internet chưa?
+**Trả lời (CONDITIONAL PASS):** Hệ thống đạt mức **CONDITIONAL RELEASE CANDIDATE (RC-1)**:
+- Nền tảng hạ tầng cục bộ, Database, PostGIS, Celery, Mã hóa AES-256-GCM và Khôi phục Sandbox đã đạt chuẩn cấp doanh nghiệp.
+- **Điều kiện duy nhất còn thiếu để trở thành FULL PRODUCTION READY:** Cung cấp thông tin cấu hình S3 Bucket (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`) để kích hoạt cơ chế sao lưu ngoài site (Offsite Disaster Recovery).

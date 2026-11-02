@@ -301,6 +301,8 @@ export interface AuditLog {
 
 export interface SystemMetrics {
   serverStatus: 'healthy' | 'degraded' | 'down';
+  releaseStatus?: string;
+  environment?: string;
   dbStatus: 'connected' | 'disconnected';
   redisStatus: 'connected' | 'unavailable' | 'disconnected';
   celeryWorkers: number;
@@ -336,6 +338,7 @@ export interface BackupStatus {
   totalSizeMB: number;
   retentionDays: number;
   encryptionEnabled: boolean;
+  encryptionAlgorithm?: string;
   lastRestoreTest: {
     timestamp: string;
     status: string;
@@ -345,8 +348,26 @@ export interface BackupStatus {
     tables_verified: number;
     rows_verified: number;
     media_files_verified: number;
+    target_db?: string;
     error?: string;
   } | null;
+  lastSuccessfulRestore?: {
+    timestamp: string;
+    status: string;
+    rto_seconds: number;
+    checksum_verified: boolean;
+    integrity_verified: boolean;
+    tables_verified: number;
+    rows_verified: number;
+    media_files_verified: number;
+    target_db?: string;
+  } | null;
+  offsiteStatus?: {
+    status: string;
+    bucket?: string;
+    error?: string;
+    detail?: string;
+  };
   alerts: string[];
 }
 

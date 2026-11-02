@@ -96,6 +96,7 @@ POSTGRES_USER = os.environ.get('POSTGRES_USER')
 POSTGRES_PASSWORD = os.environ.get('POSTGRES_PASSWORD')
 POSTGRES_HOST = os.environ.get('POSTGRES_HOST')
 POSTGRES_PORT = os.environ.get('POSTGRES_PORT', '5432')
+BACKUP_RESTORE_TEST_DB = os.environ.get('BACKUP_RESTORE_TEST_DB', 'munashi_restore_sandbox')
 
 if POSTGRES_DB and POSTGRES_HOST:
     DATABASES = {
@@ -108,6 +109,16 @@ if POSTGRES_DB and POSTGRES_HOST:
             'PORT': POSTGRES_PORT,
             'CONN_MAX_AGE': int(os.environ.get('POSTGRES_CONN_MAX_AGE', '0')),
             'CONN_HEALTH_CHECKS': True,
+        },
+        'restore_sandbox': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': BACKUP_RESTORE_TEST_DB,
+            'USER': POSTGRES_USER,
+            'PASSWORD': POSTGRES_PASSWORD,
+            'HOST': POSTGRES_HOST,
+            'PORT': POSTGRES_PORT,
+            'CONN_MAX_AGE': 0,
+            'CONN_HEALTH_CHECKS': False,
         }
     }
 else:

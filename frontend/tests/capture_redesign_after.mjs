@@ -91,3 +91,4 @@ run().catch(err => {
   console.error('Error capturing after screenshots:', err);
   process.exit(1);
 });
+

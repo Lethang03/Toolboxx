@@ -40,6 +40,8 @@ services:
     restart: unless-stopped
     env_file:
       - ../.env
+    environment:
+      BACKUP_RESTORE_TEST_DB: ${BACKUP_RESTORE_TEST_DB:-munashi_restore_sandbox}
     depends_on:
       munashi-db:
         condition: service_healthy
