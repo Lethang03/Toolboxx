@@ -47,6 +47,14 @@ class ProjectExportListCreateView(views.APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        export_mode = request.data.get('exportMode', 'labels')
+        if export_mode == 'raw':
+            include_labels = request.data.get('includeLabels', False)
+            include_choices = request.data.get('includeChoices', False)
+        else:
+            include_labels = request.data.get('includeLabels', True)
+            include_choices = request.data.get('includeChoices', True)
+
         job = BackgroundJob.objects.create(
             project=project,
             organization=project.organization,
@@ -54,8 +62,11 @@ class ProjectExportListCreateView(views.APIView):
             job_type='export_data',
             file_format=fmt,
             params={
-                'includeLabels': request.data.get('includeLabels', True),
-                'includeMedia': request.data.get('includeMedia', False),
+                'exportMode': export_mode,
+                'includeLabels': bool(include_labels),
+                'includeChoices': bool(include_choices),
+                'includeMedia': bool(request.data.get('includeMedia', False)),
+                'language': request.data.get('language', 'vi'),
             }
         )
 

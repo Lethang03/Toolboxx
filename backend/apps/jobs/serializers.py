@@ -13,13 +13,14 @@ class BackgroundJobSerializer(serializers.ModelSerializer):
     queuedAt = serializers.DateTimeField(source='queued_at', read_only=True)
     finishedAt = serializers.DateTimeField(source='finished_at', read_only=True)
     records = serializers.SerializerMethodField()
+    exportMode = serializers.SerializerMethodField()
 
     class Meta:
         model = BackgroundJob
         fields = [
             'id', 'projectId', 'jobType', 'status', 'progress',
             'fileFormat', 'fileName', 'fileSize', 'downloadUrl',
-            'queuedAt', 'finishedAt', 'records', 'error_message'
+            'queuedAt', 'finishedAt', 'records', 'exportMode', 'error_message'
         ]
 
     @extend_schema_field(serializers.CharField())
@@ -39,3 +40,9 @@ class BackgroundJobSerializer(serializers.ModelSerializer):
         if isinstance(obj.result_metadata, dict):
             return obj.result_metadata.get('recordsCount', 0)
         return 0
+
+    @extend_schema_field(serializers.CharField())
+    def get_exportMode(self, obj) -> str:
+        if isinstance(obj.params, dict):
+            return obj.params.get('exportMode', 'labels')
+        return 'labels'

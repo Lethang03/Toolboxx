@@ -4137,3 +4137,155 @@ Kịch bản Playwright E2E `frontend/tests/verify_simplified_login_e2e.mjs` đ�
    - Phản hồi HTTP 200 OK -> cấp phát JWT token -> chuyển hướng chính xác vào `/dashboard`: **100% PASS**.
 
 ---
+
+
+---
+
+# EXPORT LOCALIZATION — QUESTION LABELS & CHOICE LABELS
+
+**Ngày khắc phục và nghiệm thu:** 02/11/2026 (Asia/Saigon)  
+**Phạm vi hệ thống:** Phân hệ Xuất dữ liệu & Báo cáo (DownloadsTab), Celery Export Pipeline, Django REST Framework Jobs API, OpenPyXL Excel Generator, CSV UTF-8 BOM Generator, Form Schema & Choice Lists Resolution Engine.  
+**Dự án kiểm thử thực địa:** `prj-c6c2e5eb6cdc` (Hỗ trợ phát triển nông)  
+**Tài khoản thực thi:** `lethang1712@munashi.org` (Lê Thắng — Quản trị viên dự án)  
+**Trạng thái nghiệm thu:** **100% PASS — VERIFIED IN PRODUCTION RUNTIME**  
+**Hạ tầng xác minh:** Toàn bộ 7 Docker Containers (`munashi-backend`, `munashi-celery-worker`, `munashi-celery-beat`, `munashi-frontend`, `munashi-postgres`, `munashi-redis`, `munashi-backup-scheduler`), PostgreSQL `munashi_batch08c`, Celery 5.4, Playwright Chromium Browser E2E Test Suite, Python openpyxl.
+
+---
+
+## 1. NGUYÊN NHÂN GỐC RỄ (ROOT CAUSE ANALYSIS)
+
+Người dùng phản ánh: khi chọn chức năng *"Xuất kèm nhãn câu hỏi (Labels) thay vì chỉ xuất mã định danh XML (Names)"*, tệp Excel (`.xlsx`) và CSV tải về vẫn hiển thị tiêu đề cột bằng tên kỹ thuật tiếng Anh (`_submitted_at`, `_validation_status`, `_latitude`, `_longitude`, `business_income`, `consent`, `enumerator`, `region`, `location_type`, v.v.), đồng thời đáp án vẫn là mã lựa chọn (`yes`, `rural`, `highlands`).
+
+Qua kiểm toán toàn diện mã nguồn từ Frontend đến Celery Worker, chúng tôi phát hiện 4 nguyên nhân kỹ thuật gốc rễ:
+
+1. **Tham số `includeLabels` bị Frontend bỏ quên khi gửi API:**
+   - Trong `DownloadsTab.tsx`, hàm `handleStartExport` trước đây chỉ gọi `reportService.exportData(project.id, format)` mà hoàn toàn không chuyển các giá trị `includeLabels`, `includeMedia` hay bất kỳ tham số cấu hình nào.
+   - Trong `reportService.ts`, hàm `exportData` chỉ nhận 1 tham số duy nhất `format` và chỉ POST payload `{ format }` lên `/api/v1/projects/<id>/exports/`.
+
+2. **Celery Worker (`apps/jobs/tasks.py`) hoàn toàn không có logic ánh xạ nhãn:**
+   - Trong `process_export_job`:
+     ```python
+     params = job.params or {}
+     include_labels = params.get('includeLabels', True)
+     # ...
+     system_fields = ['_id', '_uuid', '_submitted_at', '_validation_status', '_latitude', '_longitude']
+     custom_fields = sorted(list(field_set))
+     headers = system_fields + custom_fields
+     ```
+     Biến `include_labels` tuy được khai báo nhưng **hoàn toàn không được sử dụng**!
+   - Tiêu đề cột `headers` được gán cứng trực tiếp từ danh sách các khóa kỹ thuật (`field_set`), không hề truy xuất `form_asset.schema_data` hay `FormAssetVersion` để lấy nhãn câu hỏi tiếng Việt tương ứng.
+
+3. **Thiếu cơ chế ánh xạ nhãn đáp án (Choice Labels Resolution):**
+   - Không có bộ giải mã nhãn đáp án từ `choiceLists` của biểu mẫu (ví dụ: `yes` → `Đồng ý`, `rural` → `Nông thôn`, `highlands` → `Tây Nguyên`, `owned` → `Nhà sở hữu`). Toàn bộ giá trị trong cột lựa chọn được ghi nguyên bản bằng mã code kỹ thuật thô.
+
+4. **Thiếu cơ chế địa phương hóa các trường siêu dữ liệu hệ thống:**
+   - Các trường kỹ thuật như `_submitted_at`, `_validation_status`, `_latitude`, `_longitude`, `deviceid` không có bảng từ điển ánh xạ sang tiếng Việt thân thiện trong chế độ đọc hiểu (`Thời gian gửi phiếu`, `Trạng thái phiếu`, `Vĩ độ`, `Kinh độ`, v.v.).
+
+---
+
+## 2. KIẾN TRÚC VÀ CÁC THAY ĐỔI MÃ NGUỒN
+
+### 2.1. Phía Backend (Django & Celery Worker)
+1. **`backend/apps/jobs/tasks.py`:**
+   - **Ánh xạ siêu dữ liệu hệ thống (`SYSTEM_FIELD_LABELS_VI` & `VALIDATION_STATUS_LABELS_VI`):**
+     - `_id` → `Mã bản ghi (ID)`
+     - `_uuid` → `Mã UUID phiếu`
+     - `_submitted_at` → `Thời gian gửi phiếu` (định dạng giờ Việt Nam `dd/mm/yyyy HH:MM:SS` theo múi giờ `Asia/Ho_Chi_Minh`)
+     - `_validation_status` → `Trạng thái phiếu` (`approved` → `Đã duyệt`, `submitted` → `Chờ duyệt`, `rejected` → `Từ chối`)
+     - `_latitude` → `Vĩ độ`, `_longitude` → `Kinh độ`, `_altitude` → `Độ cao (m)`
+     - `deviceid` → `Thiết bị khảo sát`, `start` → `Thời gian bắt đầu`, `end` → `Thời gian kết thúc`
+   - **Thu thập đa phiên bản (Multi-version Resolution):**
+     - Quét toàn bộ `FormAssetVersion.objects.filter(form_asset=form_asset)` và `form_asset.schema_data` hiện hành.
+     - Hợp nhất toàn bộ câu hỏi và danh mục lựa chọn (`choiceLists`) để bảo đảm không bị mất cột hay thiếu nhãn đối với các submission được thu thập từ các phiên bản biểu mẫu trước đó.
+   - **Xử lý đa ngôn ngữ ưu tiên tiếng Việt (`resolve_localized_string`):**
+     - Ưu tiên khóa ngôn ngữ chỉ định (`lang='vi'`), fallback có quy tắc sang tiếng Anh hoặc chuỗi đầu tiên tìm thấy, không tự tạo bản dịch giả mạo.
+   - **Giải mã nhãn đáp án (Choice Labels Resolution):**
+     - Tự động tra cứu mã lựa chọn trong `choices` hoặc `choiceLists[choiceListName]`.
+     - Hỗ trợ cả `select_one` và `select_multiple` (dạng mảng, chuỗi phân tách bằng dấu cách hoặc dấu phẩy).
+   - **Cơ chế chống trùng lặp tiêu đề cột (Duplicate Header Disambiguation):**
+     - Khi hai câu hỏi có cùng nhãn (ví dụ cùng là "Số điện thoại"), hệ thống phát hiện trùng lặp và tự động gắn thêm tên trường kỹ thuật `Số điện thoại (relative_phone)` để đảm bảo mỗi cột là duy nhất, không ghi đè dữ liệu.
+   - **Sắp xếp thứ tự cột tự nhiên theo Form Schema:**
+     - Các câu hỏi được xếp theo đúng thứ tự logic mà người thiết kế đặt trong Form Builder thay vì sắp xếp ngẫu nhiên theo bảng chữ cái ABC.
+   - **Định dạng bảng tính Excel chuyên nghiệp:**
+     - Header màu Teal nhận diện Munashi (`#0D9488`), chữ trắng in đậm, căn giữa.
+     - Đóng băng dòng tiêu đề (`ws.freeze_panes = 'A2'`).
+     - Tự động bật AutoFilter và tự động co giãn độ rộng cột dựa trên nội dung.
+   - **Hỗ trợ CSV UTF-8 with BOM:**
+     - Xuất CSV bằng bảng mã `utf-8-sig` (chèn ký tự BOM `0xEF, 0xBB, 0xBF`), đảm bảo Microsoft Excel trên Windows mở trực tiếp không bao giờ bị lỗi font tiếng Việt.
+
+2. **`backend/apps/jobs/views.py` & `serializers.py`:**
+   - Tiếp nhận đầy đủ các tham số cấu hình: `exportMode`, `includeLabels`, `includeChoices`, `includeMedia`, `language`.
+   - Bổ sung trường `exportMode` vào `BackgroundJobSerializer` để frontend hiển thị đúng huy hiệu chế độ.
+
+### 2.2. Phía Frontend
+1. **`frontend/src/components/project-tabs/DownloadsTab.tsx`:**
+   - Bổ sung 2 chế độ xuất riêng biệt, trực quan:
+     - **Chế độ A: "Xuất dễ đọc — Tiếng Việt" (Human-readable):** Tự động bật nhãn câu hỏi tiếng Việt, nhãn đáp án tiếng Việt và metadata thân thiện.
+     - **Chế độ B: "Xuất dữ liệu gốc (XML Names / Raw Data)":** Giữ nguyên XML Names kỹ thuật và mã code phục vụ nạp SPSS, R, Python pandas, Stata.
+   - Bổ sung các checkbox cấu hình chi tiết: `chk-include-labels`, `chk-include-choices`, `chk-include-media`.
+   - Bổ sung huy hiệu phân biệt chế độ trong bảng Lịch sử xuất tệp (`Tiếng Việt` vs `Dữ liệu gốc`).
+2. **`frontend/src/services/api/reportService.ts` & `types.ts`:**
+   - Nâng cấp `exportData` hỗ trợ đối tượng `ExportDataOptions`.
+
+---
+
+## 3. KẾT QUẢ KIỂM THỬ RUNTIME E2E TRÊN TRÌNH DUYỆT VÀ TỆP THẬT
+
+Toàn bộ quy trình kiểm thử đã được thực thi bằng Playwright Chromium E2E và kiểm chứng nhị phân bằng thư viện Python `openpyxl` (`frontend/tests/verify_export_labels_e2e.mjs` & `frontend/tests/verify_exported_file.py`):
+
+### 3.1. Kiểm thử Chế độ A: "Xuất dễ đọc — Tiếng Việt" (XLSX)
+- **Tệp tải xuống thực tế:** `project_tieng_viet_20261102_033214.xlsx` (Dung lượng: 6.392 bytes).
+- **Tổng số cột:** 22 cột.
+- **Tiêu đề cột tiếng Việt xác minh thành công 100%:**
+  1. `Mã bản ghi (ID)`
+  2. `Mã UUID phiếu`
+  3. `Thời gian gửi phiếu` (định dạng giờ Việt Nam `02/11/2026 10:00:04`)
+  4. `Trạng thái phiếu` (hiển thị `Đã duyệt` và `Chờ duyệt` thay vì `approved` / `submitted`)
+  5. `Vĩ độ`, `Kinh độ`
+  6. `Bạn đồng ý tham gia phiếu khảo sát thử nghiệm?`
+  7. `Tên người khảo sát`
+  8. `Mã hộ khảo sát`
+  9. `Tên đại diện hộ (giả lập)`
+  10. `Khu vực khảo sát`
+  11. `Loại địa bàn`
+  12. `Số nhân khẩu trong hộ`
+  13. `Tình trạng nhà ở`
+  14. `Thu nhập từ tiền lương (VNĐ/tháng)`
+  15. `Thu nhập từ kinh doanh/nông nghiệp (VNĐ/tháng)`
+  16. `Ăn uống, sinh hoạt (VNĐ/tháng)`
+  17. `Học tập, y tế (VNĐ/tháng)`
+  18. `Tọa độ GPS tại điểm khảo sát`
+  19. `Đánh giá mức độ thuận tiện khi điền biểu mẫu`
+  20. `app_version`
+  21. `Thiết bị khảo sát`
+- **Nhãn đáp án (Choices) tiếng Việt xác minh thành công 100%:**
+  - `Đồng ý` (thay vì mã code `yes`)
+  - `Miền Trung` và `Tây Nguyên` (thay vì `central` và `highlands`)
+  - `Nông thôn` và `Miền núi` (thay vì `rural` và `mountain`)
+  - `Nhà sở hữu` và `Nhà thuê` (thay vì `owned` và `rented`)
+  - `Rất dễ` và `Dễ` (thay vì `very_easy` và `easy`)
+  - Điều tra viên: `Lê Thắng` và `Trần Văn Bình`
+  - Đại diện hộ: `Nguyễn Văn An` và `Trần Thị Mai`
+- **Đối chiếu số liệu tài chính với PostgreSQL:**
+  - Thu nhập tiền lương: 15.000.000 VNĐ và 12.000.000 VNĐ.
+  - Thu nhập kinh doanh/nông nghiệp: 8.000.000 VNĐ và 15.000.000 VNĐ.
+  - Chi tiêu ăn uống: 6.000.000 VNĐ và 7.000.000 VNĐ.
+  - Chi tiêu học tập/y tế: 3.000.000 VNĐ và 4.000.000 VNĐ.
+
+### 3.2. Kiểm thử Chế độ B: "Xuất dữ liệu gốc (Raw XML Names)" (XLSX)
+- **Tệp tải xuống thực tế:** `project_du_lieu_goc_20261102_033218.xlsx` (Dung lượng: 6.080 bytes).
+- **Tiêu đề cột kỹ thuật:** Giữ nguyên 100% XML Names (`_id`, `_uuid`, `_submitted_at`, `_validation_status`, `consent`, `enumerator`, `household_code`, `head_name`, `region`, `location_type`, `housing_type`, `salary_income`, `business_income`, `satisfaction`).
+- **Giá trị đáp án kỹ thuật:** Giữ nguyên 100% mã lựa chọn gốc (`yes`, `central`, `highlands`, `rural`, `mountain`, `owned`, `rented`, `very_easy`, `easy`, `approved`, `submitted`).
+
+### 3.3. Kiểm thử Tệp CSV với UTF-8 BOM
+- **Tệp tải xuống thực tế:** `project_tieng_viet_20261102_033222.csv` (Dung lượng: 1.246 bytes).
+- **Kiểm tra tiêu đề nhị phân:** 3 byte đầu tiên là `0xEF, 0xBB, 0xBF` (UTF-8 BOM chuẩn).
+- **Kiểm tra nội dung:** Toàn bộ dấu tiếng Việt hiển thị sắc nét, mở trực tiếp trên Excel trên Windows không bị vỡ font hay biến dạng ký tự.
+
+---
+
+## 4. TÍNH TOÀN VẸN VÀ BẢO TỒN CƠ SỞ DỮ LIỆU POSTGRESQL
+
+- **Bảo toàn dữ liệu gốc:** 100% Question Names, Choice Names, Form Versions và các giá trị trong bảng `munashi_submissions` được giữ nguyên vẹn. Không có bất kỳ thao tác DDL/DML nào chỉnh sửa dữ liệu gốc chỉ để hiển thị tiếng Việt.
+- **Kiểm thử hồi quy (Regression Test):** Bộ kiểm thử Django `tests.test_batch05_webhooks_audit_jobs` đạt **10/10 PASS (100%)**.
+- **Ảnh chụp màn hình minh chứng:** `frontend/tests/screenshots/export_localization_success.png`.

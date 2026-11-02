@@ -845,13 +845,14 @@ export const mockReportService: IReportService = {
       ]
     };
   },
-  async exportData(projectId: string, format: 'xlsx' | 'csv' | 'geojson' | 'kml') {
+  async exportData(projectId: string, formatOrOptions: any, legacyOptions?: any) {
     await delay(600);
-    await mockAuditService.logAction('EXPORT_DATA', 'Project', projectId, { format });
+    const fmt = typeof formatOrOptions === 'string' ? formatOrOptions : (formatOrOptions?.format || 'xlsx');
+    await mockAuditService.logAction('EXPORT_DATA', 'Project', projectId, { format: fmt });
     return {
       id: 'job-mock-' + Date.now(),
       downloadUrl: '#',
-      fileName: `munashi_survey_${projectId}_export_${Date.now()}.${format}`,
+      fileName: `munashi_survey_${projectId}_export_${Date.now()}.${fmt}`,
       records: 48,
       queuedAt: new Date().toISOString(),
       fileSize: '1.2 MB',

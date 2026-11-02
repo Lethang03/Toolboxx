@@ -3,7 +3,10 @@ import { Project } from '../../types';
 import { reportService, formService } from '../../services';
 import { apiClient } from '../../services/api/client';
 import { useToast } from '../../context/ToastContext';
-import { Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, Loader2, Archive, Code, FileText, MapPin, AlertCircle } from 'lucide-react';
+import { 
+  Download, FileSpreadsheet, FileCode, CheckCircle2, Clock, 
+  Loader2, Archive, Code, FileText, MapPin, Languages, Binary 
+} from 'lucide-react';
 import { Button, Card, Badge } from '../ui';
 
 interface DownloadsTabProps {
@@ -11,9 +14,11 @@ interface DownloadsTabProps {
 }
 
 export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
-  const { success, info, error } = useToast();
+  const { success, error } = useToast();
   const [format, setFormat] = useState<'xlsx' | 'csv' | 'geojson' | 'kml'>('xlsx');
+  const [exportMode, setExportMode] = useState<'labels' | 'raw'>('labels');
   const [includeLabels, setIncludeLabels] = useState(true);
+  const [includeChoices, setIncludeChoices] = useState(true);
   const [includeMedia, setIncludeMedia] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -34,6 +39,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
           fileSize: j.fileSize,
           downloadUrl: j.downloadUrl,
           status: j.status,
+          exportMode: j.exportMode || 'labels',
         })));
       }
     } catch (err: any) {
@@ -44,6 +50,17 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
   useEffect(() => {
     loadExportHistory();
   }, [project.id]);
+
+  const handleModeChange = (mode: 'labels' | 'raw') => {
+    setExportMode(mode);
+    if (mode === 'labels') {
+      setIncludeLabels(true);
+      setIncludeChoices(true);
+    } else {
+      setIncludeLabels(false);
+      setIncludeChoices(false);
+    }
+  };
 
   /**
    * Unified, secure binary file downloader via Fetch Blob
@@ -128,7 +145,14 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
     setCeleryStatusText('Khởi tạo tác vụ trong hàng đợi Celery (Job Queued)...');
 
     try {
-      const res = await reportService.exportData(project.id, format);
+      const res = await reportService.exportData(project.id, {
+        format,
+        exportMode,
+        includeLabels,
+        includeChoices,
+        includeMedia,
+        language: 'vi',
+      });
       if (!res || !res.id) {
         throw new Error('Không nhận được mã tác vụ từ máy chủ.');
       }
@@ -151,9 +175,9 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
             if (prog < 45) {
               setCeleryStatusText('Khởi tạo tác vụ trong hàng đợi Celery (Job Queued)...');
             } else if (prog < 80) {
-              setCeleryStatusText('Celery Worker đang trích xuất dữ liệu và giải mã nhãn XLSForm...');
+              setCeleryStatusText('Celery Worker đang trích xuất dữ liệu và giải mã nhãn tiếng Việt...');
             } else {
-              setCeleryStatusText('Đóng gói cấu trúc tệp và nén media...');
+              setCeleryStatusText('Đóng gói cấu trúc tệp và định dạng bảng tính...');
             }
 
             if (job.status === 'completed') {
@@ -172,6 +196,7 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
                 fileSize: job.fileSize || '0 B',
                 downloadUrl,
                 status: 'completed',
+                exportMode: job.exportMode || exportMode,
               };
 
               setHistory((prev) => [newEntry, ...prev.filter((x) => x.id !== job.id)]);
@@ -215,46 +240,119 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
     <div className="space-y-6">
       {/* Export Configuration Card */}
       <Card className="space-y-5">
-        <div className="border-b border-slate-100 pb-3">
-          <h3 className="text-sm font-bold text-slate-900">Cấu hình Xuất Dữ liệu Khảo sát</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Lựa chọn định dạng xuất và cấu trúc câu hỏi theo chuẩn KoboToolbox / ODK
-          </p>
+        <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Cấu hình Xuất Dữ liệu Khảo sát</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Lựa chọn chế độ hiển thị nhãn ngôn ngữ và định dạng tệp chuẩn KoboToolbox / ODK
+            </p>
+          </div>
+          <span className="text-[11px] font-medium text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200 self-start sm:self-auto">
+            Hỗ trợ nhãn tiếng Việt có dấu 100%
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            { id: 'xlsx', label: 'Bảng tính Excel (.xlsx)', icon: FileSpreadsheet, desc: 'Định dạng chuẩn có hỗ trợ phân trang và định dạng màu' },
-            { id: 'csv', label: 'Dữ liệu thô CSV (.csv)', icon: FileCode, desc: 'Dễ dàng nạp vào SPSS, R, Python pandas hoặc Stata' },
-            { id: 'geojson', label: 'Bản đồ GIS (.geojson)', icon: Archive, desc: 'Chứa tọa độ không gian PostGIS cho QGIS hoặc ArcGIS' },
-            { id: 'kml', label: 'Google Earth (.kml)', icon: MapPin, desc: 'Tệp định vị không gian hiển thị trực tiếp trên Google Earth Pro' },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.id}
-                id={`format-card-${item.id}`}
-                onClick={() => setFormat(item.id as any)}
-                className={`p-4 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                  format === item.id
-                    ? 'border-primary-500 bg-primary-50/40 text-primary-900 ring-2 ring-primary-500/20 shadow-xs'
-                    : 'border-slate-200 hover:border-slate-300 bg-white'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${format === item.id ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div className="font-bold text-xs">{item.label}</div>
-                </div>
-                <p className="text-[11px] text-slate-500 mt-2">{item.desc}</p>
+        {/* Export Mode Selection: Human-readable vs Raw Data */}
+        <div className="space-y-2">
+          <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+            Chế độ hiển thị cột & đáp án:
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div
+              id="mode-card-labels"
+              onClick={() => handleModeChange('labels')}
+              className={`p-4 rounded-xl border cursor-pointer transition flex items-start gap-3.5 ${
+                exportMode === 'labels'
+                  ? 'border-teal-500 bg-teal-50/50 text-teal-950 ring-2 ring-teal-500/20 shadow-xs'
+                  : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              <div className={`p-2.5 rounded-lg mt-0.5 ${exportMode === 'labels' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                <Languages className="w-5 h-5" />
               </div>
-            );
-          })}
+              <div className="flex-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs text-slate-900">Xuất dễ đọc — Tiếng Việt</span>
+                  {exportMode === 'labels' && (
+                    <span className="text-[10px] font-bold text-teal-700 bg-teal-100/70 px-2 py-0.5 rounded-full">
+                      Đang chọn
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                  Tiêu đề cột theo <strong>Nhãn câu hỏi tiếng Việt</strong>. Đáp án chuyển đổi theo <strong>Nhãn lựa chọn (Choices)</strong>. Metadata hiển thị thân thiện (Thời gian gửi, Vĩ độ, Kinh độ).
+                </p>
+              </div>
+            </div>
+
+            <div
+              id="mode-card-raw"
+              onClick={() => handleModeChange('raw')}
+              className={`p-4 rounded-xl border cursor-pointer transition flex items-start gap-3.5 ${
+                exportMode === 'raw'
+                  ? 'border-indigo-500 bg-indigo-50/50 text-indigo-950 ring-2 ring-indigo-500/20 shadow-xs'
+                  : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              <div className={`p-2.5 rounded-lg mt-0.5 ${exportMode === 'raw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                <Binary className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs text-slate-900">Xuất dữ liệu gốc (XML Names)</span>
+                  {exportMode === 'raw' && (
+                    <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100/70 px-2 py-0.5 rounded-full">
+                      Đang chọn
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                  Giữ nguyên <strong>mã định danh kỹ thuật (XML Names)</strong> và <strong>mã đáp án gốc (Codes)</strong>. Phục vụ nạp dữ liệu vào SPSS, R, Stata, Python pandas hoặc cơ sở dữ liệu.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Format Selection Cards */}
+        <div className="space-y-2 pt-2">
+          <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+            Định dạng tệp tải về:
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { id: 'xlsx', label: 'Bảng tính Excel (.xlsx)', icon: FileSpreadsheet, desc: 'Định dạng chuẩn có đóng băng tiêu đề, màu thương hiệu và co giãn cột tự động' },
+              { id: 'csv', label: 'Dữ liệu thô CSV (.csv)', icon: FileCode, desc: 'Tệp văn bản thuần với mã hóa UTF-8 BOM hiển thị chuẩn dấu tiếng Việt trên Excel' },
+              { id: 'geojson', label: 'Bản đồ GIS (.geojson)', icon: Archive, desc: 'Chứa tọa độ không gian PostGIS cho QGIS, ArcGIS hoặc Mapbox Studio' },
+              { id: 'kml', label: 'Google Earth (.kml)', icon: MapPin, desc: 'Tệp định vị không gian hiển thị trực tiếp trên Google Earth Pro' },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.id}
+                  id={`format-card-${item.id}`}
+                  onClick={() => setFormat(item.id as any)}
+                  className={`p-4 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
+                    format === item.id
+                      ? 'border-primary-500 bg-primary-50/40 text-primary-900 ring-2 ring-primary-500/20 shadow-xs'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-lg ${format === item.id ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="font-bold text-xs">{item.label}</div>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-2">{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Options Checkboxes */}
-        <div className="space-y-2 pt-2 border-t border-slate-100 text-xs text-slate-700">
+        <div className="space-y-2 pt-3 border-t border-slate-100 text-xs text-slate-700">
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               id="chk-include-labels"
@@ -263,7 +361,17 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
               onChange={(e) => setIncludeLabels(e.target.checked)}
               className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
             />
-            <span>Xuất kèm nhãn câu hỏi (Labels) thay vì chỉ xuất mã định danh XML (Names)</span>
+            <span className="font-medium">Xuất kèm nhãn câu hỏi (Question Labels) thay vì chỉ xuất mã định danh XML (Names)</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              id="chk-include-choices"
+              type="checkbox"
+              checked={includeChoices}
+              onChange={(e) => setIncludeChoices(e.target.checked)}
+              className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            />
+            <span className="font-medium">Xuất nhãn đáp án (Choice Labels) thay vì mã lựa chọn (Codes) (Ví dụ: "yes" → "Đồng ý")</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -437,7 +545,16 @@ export const DownloadsTab: React.FC<DownloadsTabProps> = ({ project }) => {
                     <FileSpreadsheet className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="font-semibold text-slate-900">{h.fileName}</div>
+                    <div className="font-semibold text-slate-900 flex items-center gap-2">
+                      <span>{h.fileName}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                        h.exportMode === 'raw' 
+                          ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' 
+                          : 'bg-teal-50 text-teal-700 border border-teal-200'
+                      }`}>
+                        {h.exportMode === 'raw' ? 'Dữ liệu gốc' : 'Tiếng Việt'}
+                      </span>
+                    </div>
                     <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
                       <span>{h.records} bản ghi</span>
                       <span>•</span>

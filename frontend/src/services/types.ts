@@ -78,6 +78,15 @@ export interface ISubmissionService {
   bulkDelete(ids: string[]): Promise<void>;
 }
 
+export interface ExportDataOptions {
+  format?: 'xlsx' | 'csv' | 'geojson' | 'kml';
+  exportMode?: 'labels' | 'raw';
+  includeLabels?: boolean;
+  includeChoices?: boolean;
+  includeMedia?: boolean;
+  language?: string;
+}
+
 export interface IReportService {
   getMetricsSummary(projectId: string): Promise<{
     totalSubmissions: number;
@@ -93,7 +102,11 @@ export interface IReportService {
     waterSources: { name: string; count: number }[];
     cropDistribution: { name: string; count: number }[];
   }>;
-  exportData(projectId: string, format: 'xlsx' | 'csv' | 'geojson' | 'kml'): Promise<{
+  exportData(
+    projectId: string, 
+    formatOrOptions: 'xlsx' | 'csv' | 'geojson' | 'kml' | ExportDataOptions,
+    options?: Partial<ExportDataOptions>
+  ): Promise<{
     id?: string;
     downloadUrl: string;
     fileName: string;

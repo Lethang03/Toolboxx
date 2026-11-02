@@ -91,8 +91,18 @@ export class ApiReportService implements IReportService {
     };
   }
 
-  async exportData(projectId: string, format: 'xlsx' | 'csv' | 'geojson' | 'kml'): Promise<{ downloadUrl: string; fileName: string; [key: string]: any }> {
-    const res = await apiClient.post<any>(`/projects/${projectId}/exports/`, { format });
+  async exportData(
+    projectId: string, 
+    formatOrOptions: 'xlsx' | 'csv' | 'geojson' | 'kml' | any,
+    legacyOptions?: any
+  ): Promise<{ downloadUrl: string; fileName: string; [key: string]: any }> {
+    let payload: Record<string, any> = {};
+    if (typeof formatOrOptions === 'string') {
+      payload = { format: formatOrOptions, ...(legacyOptions || {}) };
+    } else {
+      payload = { ...formatOrOptions };
+    }
+    const res = await apiClient.post<any>(`/projects/${projectId}/exports/`, payload);
     return res;
   }
 
