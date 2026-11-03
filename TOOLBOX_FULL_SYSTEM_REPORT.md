@@ -300,7 +300,7 @@ Frontend -> mock service -> LocalStorage/in-memory/browser Blob
 - **Cần tiếp:** password reset thực, refresh client, rate limiting, SSO nếu ưu tiên.
 - **Trạng thái:** PARTIAL.
 
-## P. Billing & Usage
+## P. Billing & Usage — RETIRED BY PRODUCT DECISION
 
 - **Route:** `/billing` và org plan/usage.
 - **Source:** `BillingPage.tsx`, Organization usage/plan views.
@@ -1544,7 +1544,7 @@ Sau khi hoàn thành và nghiệm thu tuyệt đối Batch 05 (Webhooks, Audit &
 | 13 | **Module M** | Báo cáo Thống kê & Phân tích Trực quan | **PRODUCTION READY** | Tổng hợp chỉ số khảo sát thời gian thực, biểu đồ phân bố câu trả lời, tiến độ thu thập. |
 | 14 | **Module N** | Xuất Dữ liệu Đa Định dạng (CSV, XLSX, GeoJSON, KML) | **PRODUCTION READY** | Hàng đợi xuất dữ liệu nền, sinh tệp CSV/GeoJSON sạch, hỗ trợ tải về trực tiếp an toàn. |
 | 15 | **Module O** | Bảo mật Doanh nghiệp, SSO & OIDC Identity | **PRODUCTION READY** | Cấu hình IdP theo tổ chức, PKCE S256, chống tấn công replay (nonce & state tracking), JIT provisioning. |
-| 16 | **Module P** | Quản lý Gói cước, Định mức & Hóa đơn | **PRODUCTION READY** | Theo dõi hạn ngạch dự án, phiếu khảo sát và dung lượng lưu trữ; từ chối khi vượt ngưỡng (HTTP 402). |
+| 16 | **Module P** | Billing & Commercial Quota Management | **RETIRED BY PRODUCT DECISION** | Functional decommission; legacy schema and records retained for data compatibility. |
 | 17 | **Module Q** | Webhooks & Tích hợp Sự kiện Bên ngoài | **PRODUCTION READY** | Đăng ký webhook theo dự án, ký HMAC-SHA256 (`X-Munashi-Signature`), chống tấn công SSRF với private IP filter. |
 | 18 | **Module R** | AI Studio & Trợ lý Phân tích Khảo sát | **PRODUCTION READY (MOCK/FIXTURE FALLBACK)** | Phân tích định tính, trích xuất chủ đề và cảm xúc; sẵn sàng cắm API key Gemini/Whisper thương mại. |
 | 19 | **Module S** | Nhật ký Kiểm toán Bất biến & Quản trị Hệ thống | **PRODUCTION READY** | Ghi vết bất biến (`AuditEvent`) cho mọi thao tác quan trọng (auth, project, form, submission, billing, role). |
@@ -2563,7 +2563,7 @@ Dưới đây là bảng đối chiếu độc lập và thẩm định runtime 
 | 13 | **Module M** | **Báo cáo Thống kê & Phân tích:** Tổng hợp chỉ số thống kê, biểu đồ phân bổ phản hồi, tiến độ thu thập dữ liệu. | `apps/reports/`<br>`src/modules/reports/` | Hoàn thành 100% | PASS (Aggregate SQL queries trên PostgreSQL hoàn thành < 100ms) | Không có | **PRODUCTION READY** |
 | 14 | **Module N** | **Xuất Dữ liệu Đa Định dạng (Exports):** Hàng đợi xuất dữ liệu ngầm qua Celery/Redis (CSV, XLSX, GeoJSON), tải về trực tiếp. | `apps/jobs/`<br>`src/modules/export/` | Hoàn thành 100% | PASS (Celery Worker bốc job, xuất 30 dòng ra CSV chuẩn 5KB trong 0.35s) | Cần dọn dẹp file cũ định kỳ (đã cấu hình Beat) | **PRODUCTION READY** |
 | 15 | **Module O** | **Bảo mật Doanh nghiệp & SSO/OIDC:** IdP cấu hình theo tổ chức, PKCE S256, chống tấn công replay (nonce & state tracking), JIT provisioning. | `apps/auth_sso/`<br>`src/modules/sso/` | Hoàn thành 100% | PASS (Tạo IdP config, sinh URL OIDC với state/nonce hợp lệ) | Đòi hỏi IdP cấu hình chứng chỉ HTTPS khi go-live | **PRODUCTION READY** |
-| 16 | **Module P** | **Quản lý Gói cước, Định mức & Hóa đơn:** Kiểm soát hạn ngạch dự án, số phiếu khảo sát, dung lượng lưu trữ; chặn khi vượt ngưỡng (402). | `apps/billing/`<br>`src/modules/billing/` | Hoàn thành 100% | PASS (Enforcement middleware tính đúng quota usage) | Tích hợp cổng thanh toán (Stripe/VNPay) tùy chọn | **PRODUCTION READY** |
+| 16 | **Module P** | **Billing & Commercial Quota Management** | `apps/billing/` legacy models/migrations only | Functional decommission complete | Runtime/API enforcement removed | Preserve historical records; physical cleanup requires separate approval | **RETIRED BY PRODUCT DECISION** |
 | 17 | **Module Q** | **Webhooks & Tích hợp Sự kiện Ngoài:** Đăng ký webhook theo dự án, ký HMAC-SHA256 (`X-Munashi-Signature`), chống SSRF. | `apps/webhooks/`<br>`src/modules/webhooks/` | Hoàn thành 100% | PASS (Chặn SSRF 169.254.169.254 -> HTTP 400; cấp secret HMAC-SHA256) | Endpoint bên ngoài cần phản hồi < 5s | **PRODUCTION READY** |
 | 18 | **Module R** | **Trung tâm AI & Trợ lý Thông minh:** Phân tích định tính, trích xuất chủ đề, cảm xúc phản hồi (Gemini API / LLM fallback). | `apps/ai/`<br>`src/modules/ai/` | Hoàn thành 100% | PASS (Xử lý prompt AI, sinh insight định tính, fallback an toàn) | Cần cấu hình GEMINI_API_KEY nếu dùng AI trực tuyến | **PRODUCTION READY** |
 | 19 | **Module S** | **Nhật ký Hoạt động & Quản trị Hệ thống:** Audit log bất biến (`AuditEvent`) cho mọi thao tác quan trọng, giao diện Admin Console thời gian thực. | `apps/audit/`<br>`src/modules/admin/` | Hoàn thành 100% | PASS (Ghi nhận đầy đủ audit trail; Admin Console render CPU/RAM/DB metrics) | Không có | **PRODUCTION READY** |
@@ -4383,3 +4383,158 @@ Kịch bản kiểm thử toàn diện thực tế trên trình duyệt Chromium
 1. **Loại bỏ 100% Mock Data & Dữ liệu Giả định:** Bản đồ GIS của Munashi Toolbox hiện nay hoạt động thuần túy dựa trên Form Schema và dữ liệu Submission thật trong cơ sở dữ liệu PostgreSQL `munashi_batch08c`.
 2. **Khả năng Mở rộng Đa ngành nghề (Universal Compatibility):** Hệ thống thích ứng tự động với mọi loại biểu mẫu khảo sát (từ nông nghiệp, hạ tầng, y tế đến khảo sát gia đình, doanh nghiệp) mà không phụ thuộc vào bất kỳ tên biến cụ thể nào.
 3. **An toàn Dữ liệu Tuyệt đối:** Không làm thay đổi, làm biến dạng hay làm mất mát dữ liệu gốc trong PostgreSQL. Mọi nhãn hiển thị và lựa chọn được dịch động tại tầng trình diễn (Presentation Layer).
+
+---
+
+# POST-AUDIT PRODUCT SCOPE CHANGE — REMOVE BILLING & COMMERCIAL QUOTAS
+
+**Product decision:** Module P — Billing & Quota Management is **RETIRED BY PRODUCT DECISION**. This is a functional decommission, not a destructive database cleanup.
+
+## 1. Source-control state
+
+- Git HEAD before change: `f0e5150b0aaed792352dba35ffa1931aa786a7b4`.
+- Git HEAD after implementation: `dca1234` (`Retire billing and commercial quota management`).
+- Implementation commit SHA: `dca1234`.
+- Pre-existing unrelated working-tree change preserved: `frontend/src/components/project-tabs/MapViewTab.tsx`; it was not modified as part of billing removal.
+
+## 2. Frontend decommission
+
+- Removed `frontend/src/pages/BillingPage.tsx` and `frontend/src/services/api/billingService.ts`.
+- Removed Billing from desktop/mobile sidebar navigation and removed the commercial resource/plan card from Organization Management.
+- Removed billing service exports and organization `getUsage`/`upgradePlan` client methods.
+- `/billing` is retained only as a safe React Router redirect to `/dashboard` with `replace`, preventing a blank page and redirect loops.
+- Removed remaining visible plan-management wording from project ownership help and changed the sidebar product descriptor from `Enterprise SaaS` to `Data Platform`.
+- No redesign was performed; the existing layout and Munashi design system remain intact.
+
+## 3. Backend and API decommission
+
+- Removed billing URL inclusion from `backend/config/urls.py`.
+- Retired the plan list, billing overview, plan upgrade, invoice list, alert configuration, organization usage, and organization plan-upgrade endpoints.
+- Removed active billing views and serializers; `apps.billing.urls` is an empty compatibility module.
+- Removed plan/quota fields from normal Organization API serialization while retaining their database columns for compatibility.
+- Removed commercial `check_quota()` enforcement from project creation, submission creation, and submission attachment upload. Those operations can no longer return HTTP 402 because of a Free/Pro/Enterprise tier.
+- Retained a compatibility `check_quota()` helper that always permits the operation for any out-of-tree caller; it does not read plan, price, subscription, or entitlement data.
+- Removed the billing enum dependency from OpenAPI settings.
+
+Retired HTTP routes verified as `404` on a freshly started backend:
+
+- `GET /api/v1/billing/plans/`
+- `GET /api/v1/organizations/{id}/billing/`
+- `POST /api/v1/organizations/{id}/billing/upgrade/`
+- `GET /api/v1/organizations/{id}/billing/invoices/`
+- `POST /api/v1/organizations/{id}/billing/alert-config/`
+- `GET /api/v1/organizations/{id}/usage/`
+- `PUT /api/v1/organizations/{id}/plan/`
+
+## 4. Commercial limits removed and technical controls retained
+
+Commercial limits removed from runtime: projects, submissions per month, members, forms, exports, GIS maps, survey records, and plan-based storage entitlement. No active business flow uses a plan tier or emits HTTP 402.
+
+Technical safeguards retained and verified in source: per-file `SUBMISSION_MAX_FILE_SIZE`, MIME/magic-byte validation via `detect_file_type`, attachment hashing, authentication, RBAC project access, tenant filtering, idempotency, database integrity handling, configured throttling/timeouts, and infrastructure/admin storage monitoring. The storage indicator in administration remains an infrastructure health control, not a purchasable quota.
+
+## 5. Database and migration safety
+
+- `apps.billing` remains in `INSTALLED_APPS` exclusively to preserve legacy models, table mappings, foreign keys, migration history, and historical records.
+- No migration was created; `python manage.py makemigrations --check --dry-run` returned `No changes detected`.
+- Billing and organization migration `0001_initial` remain applied and unchanged.
+- No table, record, migration, Docker volume, backup, or organization data was deleted or reset.
+- Read-only ORM evidence from the database configured in this checkout: 111 organizations, 3 plans, 5 subscriptions, 5 invoices, and 5 billing alert records remained present after the change.
+- Important environment limitation: this checkout currently resolves Django's default database to `F:/Toolbox/backend/db.sqlite3`, not `munashi_batch08c`. Therefore this run provides source/migration safety evidence and connected-database counts, but does **not** claim a direct read of the production PostgreSQL database. No connection or write was attempted against production PostgreSQL.
+- Physical deletion of billing tables remains explicitly out of scope and requires a separately approved migration/retention plan.
+
+## 6. Dependencies discovered
+
+Runtime dependencies were found in project creation, submission creation, media attachment upload, organization usage/plan endpoints, frontend routing/sidebar, organization UI, service exports, OpenAPI enum configuration, historical benchmark scripts, and legacy Batch 06/07 tests. Core RBAC, tenant isolation, upload validation, audit, SSO, AI, exports, GIS, forms, and backup code do not require active billing APIs after this change.
+
+The legacy combined AI/Billing/SSO pytest module is explicitly retired at module level with an explanation because its billing assertions require HTTP 402, upgrades, and invoice generation. Dedicated AI/SSO suites and the complete remaining regression suite continue to run.
+
+## 7. Verification results
+
+- Frontend TypeScript/Vite production build: **PASS** (`2122 modules transformed`). Existing bundle-size warning remains.
+- Oxlint: **FAIL due to pre-existing unrelated violations**, chiefly conditional React hooks in `QuestionRenderer.tsx`; billing-removal files introduced no lint error. Existing warnings remain throughout the repository.
+- Django system check: **PASS**, zero issues.
+- Migration drift check: **PASS**, no changes detected.
+- Backend regression: **PASS**, all active tests passed; the retired commercial module was skipped with an explicit reason. Only existing Django deprecation warnings were reported.
+- Browser E2E (`frontend/tests/billing_decommission_e2e.mjs`): **PASS** for removal scope using Chromium against a freshly built frontend runtime and freshly started backend. Sidebar contained zero `/billing` links, commercial text count was zero, direct `/billing` navigation redirected to `/dashboard`, and the three representative retired APIs returned 404.
+- Browser authentication limitation: the removal UI scenario used the application's mock identity adapter because available local credentials did not authenticate and the running frontend origin was not configured for cross-origin API login. API retirement checks used the real freshly started Django backend. Full destructive Scenario B/C data creation was intentionally not run against the operational dataset.
+
+## 8. Remaining issues
+
+- Historical audit sections and archived Batch 06/07 scripts still describe the former Billing module as it existed at those audit dates. The authoritative status is this post-audit scope-change chapter and the Module P status markers updated above.
+- Benchmark fixtures still contain historical billing endpoint results; they are evidence artifacts, not active runtime configuration.
+- A production-like staging environment with approved credentials and PostgreSQL isolation is still required for the full organization/project/XLSForm/deploy/submission/GIS/export workflow and high-count no-commercial-quota Scenario C.
+- Existing frontend lint errors and the large bundle warning are unrelated follow-up work.
+
+---
+
+# POST-BATCH 09 — REMOVE BILLING & QUOTA UI
+
+## 1. Nguyên nhân và mục tiêu
+
+Munashi Toolbox được xác định là nền tảng quản lý dự án, thiết kế biểu mẫu, thu thập và phân tích dữ liệu khảo sát, không phải SaaS bán gói. Batch này hoàn tất việc loại bỏ toàn bộ giao diện Billing/Quota và xác minh bản triển khai Docker thực tế tại `http://localhost`.
+
+## 2. File đã chỉnh sửa
+
+Frontend: `AppRoutes.tsx`, `Sidebar.tsx`, `OrganizationsPage.tsx`, `SharingTab.tsx`, service export/index files và `orgService.ts`; xóa `BillingPage.tsx` và `billingService.ts`; bổ sung `tests/billing_decommission_e2e.mjs`.
+
+Backend: `config/urls.py`, `config/settings.py`, project/submission/organization views, organization URLs/serializer, billing app/URL/quota compatibility code; xóa active billing views/serializers; retire test Billing cũ có giải thích.
+
+Tài liệu duy nhất được cập nhật là `TOOLBOX_FULL_SYSTEM_REPORT.md`. Thay đổi có sẵn của người dùng trong `MapViewTab.tsx` được giữ nguyên và không thuộc commit Batch 09.
+
+## 3. Menu, trang và thành phần đã loại bỏ
+
+- Không còn menu/icon Billing trên sidebar desktop hoặc mobile.
+- Không còn trang Billing, bảng giá, Community/Pro/Enterprise plan, USD, chu kỳ tháng/năm, CTA nâng cấp, hóa đơn, lịch sử thanh toán, cảnh báo hạn ngạch hoặc quyền lợi theo gói.
+- Organization Management không còn thẻ hạn mức/quảng cáo gói.
+- Truy cập trực tiếp `/billing` chuyển hướng an toàn sang `/dashboard`.
+- Quét toàn bộ `frontend/src` chỉ còn route redirect và một chú thích Google Maps nói rõ không cần billing; không còn UI thương mại.
+
+## 4. Backend và dữ liệu được giữ nguyên
+
+- PostgreSQL/PostGIS, Redis, Celery, media/static volumes và backup scheduler không bị xóa hoặc reset.
+- `apps.billing` vẫn được đăng ký để giữ model, schema, foreign key, migration và lịch sử dữ liệu.
+- Kiểm tra đọc trực tiếp PostgreSQL `munashi_batch08c` sau triển khai: 11 organizations, 3 legacy plans, 0 subscriptions, 0 invoices, 1 billing alert. Không có thao tác xóa dữ liệu.
+- `makemigrations --check --dry-run`: không có migration mới.
+- Giới hạn file, MIME/magic bytes, RBAC, tenant isolation, throttling, timeout, idempotency và kiểm soát hạ tầng vẫn được giữ nguyên. Chỉ quota thương mại theo gói bị loại bỏ.
+
+## 5. Kết quả kiểm thử trước và sau
+
+| Hạng mục | Trước Batch 09 | Sau Batch 09 |
+|---|---|---|
+| Sidebar/UI | Có Billing, plan và quota card | Không còn link hoặc text thương mại |
+| `/billing` | Render trang Billing | Redirect `/dashboard` |
+| Billing API | Plan/upgrade/invoice/alert endpoint hoạt động | 404 trên backend mới |
+| Project/submission/upload | Có thể bị chặn HTTP 402 | Không còn commercial quota gate |
+| TypeScript/Vite build | Baseline hoạt động | **PASS**, 2122 modules |
+| Django check | Baseline hoạt động | **PASS**, 0 issues |
+| Migration drift | Không yêu cầu | **PASS**, no changes detected |
+| Pytest trong container | Lần đầu thiếu `DJANGO_SETTINGS_MODULE` nên collection fail | Chạy lại đúng cấu hình: **59 passed, 1 skipped, 3 warnings** |
+| Chromium E2E tại `http://localhost` | Billing hiển thị trong image cũ | **PASS**: 0 billing links, 0 commercial text, redirect đúng, API 404, 0 console errors |
+| Oxlint | Có lỗi Hooks từ trước | Vẫn FAIL do conditional hooks trong `QuestionRenderer.tsx`, không do Batch 09 |
+
+Kiểm thử Chromium dùng tài khoản admin hiện hữu với JWT chỉ sinh trong bộ nhớ, không ghi token vào database. PostgreSQL không có user active vai trò non-admin tại thời điểm test; không tạo user giả trong database vận hành, vì vậy phần role thường chưa thực hiện trực tiếp.
+
+## 6. Ảnh chụp sau khi sửa
+
+- Dashboard: `frontend/test-results/billing-decommission/dashboard.png`.
+- Organization Management: `frontend/test-results/billing-decommission/organizations.png`.
+
+Hai ảnh được chụp từ image Docker mới tại `http://localhost`; sidebar liền mạch, không có khoảng trống Billing và Organization Management không có plan/quota card.
+
+## 7. Tình trạng Docker
+
+- Đã build lại và recreate có chọn lọc: `munashi-frontend`, `munashi-backend`, `munashi-worker`, `munashi-beat`.
+- Không chạy `down -v`; không xóa volume.
+- `munashi-postgres`, `munashi-redis` và `munashi-backup-scheduler` không bị recreate.
+- Sau triển khai: frontend, backend, beat, PostgreSQL, Redis và backup scheduler healthy; worker chuyển từ `health: starting` sang healthy sau chu kỳ healthcheck.
+
+## 8. Git commit
+
+Commit triển khai: `dca1234` — `Retire billing and commercial quota management`. Báo cáo Post-Batch 09 được commit riêng ngay sau commit mã nguồn để SHA triển khai có thể được ghi chính xác trong tài liệu.
+
+## 9. Vấn đề chưa giải quyết
+
+- Chưa có non-admin account active để browser-test role người dùng thường mà không tạo dữ liệu vận hành.
+- Dashboard hiển thị chỉ số `Phiếu đã thu thập` là `NaN`; đây là lỗi dữ liệu/format có sẵn, không liên quan Billing và không được mở rộng phạm vi trong Batch 09.
+- Oxlint vẫn có các lỗi React Hooks có sẵn.
+- Bundle JavaScript vẫn lớn hơn ngưỡng cảnh báo 500 kB.
