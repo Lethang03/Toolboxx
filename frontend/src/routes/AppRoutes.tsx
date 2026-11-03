@@ -13,7 +13,6 @@ import { ProjectsListPage } from '../pages/projects/ProjectsListPage';
 import { ProjectDetailPage } from '../pages/projects/ProjectDetailPage';
 import { OrganizationsPage } from '../pages/OrganizationsPage';
 import { FormLibraryPage } from '../pages/FormLibraryPage';
-import { BillingPage } from '../pages/BillingPage';
 import { PublicSurveyPage } from '../pages/PublicSurveyPage';
 import { AuditLogsPage } from '../pages/AuditLogsPage';
 import { ProfilePage } from '../pages/ProfilePage';
@@ -60,7 +59,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="projects/:id" element={<ProjectDetailPage />} />
         <Route path="library" element={<FormLibraryPage />} />
         <Route path="organizations" element={<OrganizationsPage />} />
-        <Route path="billing" element={<BillingPage />} />
+        <Route path="billing" element={<Navigate to="/dashboard" replace />} />
         <Route path="audit" element={<AuditLogsPage />} />
         <Route path="audit-logs" element={<Navigate to="/audit" replace />} />
         <Route path="profile" element={<ProfilePage />} />

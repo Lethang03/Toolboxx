@@ -10,7 +10,6 @@ export * from './webhookService';
 export * from './adminService';
 export * from './reportService';
 export * from './aiService';
-export * from './billingService';
 export * from './ssoService';
 export * from './mapService';
 

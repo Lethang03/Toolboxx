@@ -49,13 +49,6 @@ export class ApiOrgService implements IOrgService {
     return apiClient.delete(`/organizations/${orgId}/members/${memberId}/`);
   }
 
-  async getUsage(orgId: string) {
-    return apiClient.get(`/organizations/${orgId}/usage/`);
-  }
-
-  async upgradePlan(orgId: string, plan: string, billingCycle: string = 'monthly') {
-    return apiClient.put(`/organizations/${orgId}/plan/`, { plan, billing_cycle: billingCycle });
-  }
 }
 
 export const realOrgService = new ApiOrgService();

@@ -3,7 +3,7 @@ from .views import (
     OrganizationListCreateView, OrganizationDetailView, 
     OrganizationMembersView, OrganizationInviteView, 
     OrganizationAcceptInviteView, OrganizationMemberDetailView,
-    OrganizationUsageView, OrganizationPlanUpgradeView, OrganizationInvitationDetailView
+    OrganizationInvitationDetailView
 )
 
 urlpatterns = [
@@ -14,7 +14,5 @@ urlpatterns = [
     path('<str:pk>/members/invite/', OrganizationInviteView.as_view(), name='org-invite'),
     path('<str:pk>/invitations/<str:invite_id>/', OrganizationInvitationDetailView.as_view(), name='org-invite-detail'),
     path('<str:pk>/members/<str:member_id>/', OrganizationMemberDetailView.as_view(), name='org-member-detail'),
-    path('<str:pk>/usage/', OrganizationUsageView.as_view(), name='org-usage'),
-    path('<str:pk>/plan/', OrganizationPlanUpgradeView.as_view(), name='org-plan-upgrade'),
 ]
 

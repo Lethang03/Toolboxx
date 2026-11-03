@@ -26,6 +26,5 @@ urlpatterns = [
     path('api/v1/', include('apps.webhooks.urls')),
     path('api/v1/', include('apps.jobs.urls')),
     path('api/v1/', include('apps.ai.urls')),
-    path('api/v1/', include('apps.billing.urls')),
     path('api/v1/', include('apps.sso.urls')),
 ]

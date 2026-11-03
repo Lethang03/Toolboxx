@@ -73,11 +73,6 @@ class ProjectListCreateView(DocumentedAPIView):
                 org = Organization.objects.create(name=f"Tổ chức của {request.user.full_name}", owner=request.user)
                 OrganizationMember.objects.create(organization=org, user=request.user, role='owner')
 
-        from apps.billing.quotas import check_quota
-        allowed, quota_detail = check_quota(org, 'projects', delta=1)
-        if not allowed:
-            return Response(quota_detail, status=status.HTTP_402_PAYMENT_REQUIRED)
-
         project = Project.objects.create(
             title=title,
             description=description,

@@ -212,7 +212,6 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
     'ENUM_NAME_OVERRIDES': {
         'AIJobStatusEnum': 'apps.ai.models.AIJob.STATUS_CHOICES',
-        'PlanTierEnum': 'apps.billing.models.Plan.TIER_CHOICES',
     },
 }
 

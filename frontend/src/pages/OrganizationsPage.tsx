@@ -5,7 +5,7 @@ import { Organization } from '../types';
 import { useToast } from '../context/ToastContext';
 import { 
   Building2, Plus, Users, FolderKanban, Trash2, Link as LinkIcon, 
-  Copy, Check, Shield, HardDrive, Send, AlertTriangle, Key
+  Copy, Check, Shield, AlertTriangle, Key
 } from 'lucide-react';
 import { Button, Card, Badge, Modal } from '../components/ui';
 
@@ -92,7 +92,7 @@ export const OrganizationsPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Quản trị Tổ chức & Không gian Nhóm (Organization Management)</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Quản lý các tổ chức nghiên cứu, định mức tài nguyên và phân quyền thành viên theo tiêu chuẩn KoboToolbox
+            Quản lý các tổ chức nghiên cứu và phân quyền thành viên theo tiêu chuẩn KoboToolbox
           </p>
         </div>
         <Button
@@ -105,48 +105,6 @@ export const OrganizationsPage: React.FC = () => {
           Tạo tổ chức mới
         </Button>
       </div>
-
-      {/* Organization Resource Quota Summary Card */}
-      <Card id="org-usage-summary" className="p-4 bg-gradient-to-r from-slate-900 via-slate-800 to-primary-950 text-white rounded-2xl border-none shadow-md">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-white/10">
-          <div>
-            <div className="flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-primary-400" />
-              <h2 className="font-bold text-sm text-white">Định mức Tài nguyên Tổ chức: {currentOrg?.name}</h2>
-            </div>
-            <p className="text-xs text-slate-300 mt-0.5">Giới hạn định ngạch áp dụng cho tất cả thành viên trong không gian làm việc</p>
-          </div>
-          <Badge variant="primary" className="bg-primary-500 text-white border-none">
-            Gói Pro Non-Profit
-          </Badge>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3 text-xs">
-          <div id="org-metric-submissions" className="p-2.5 rounded-xl bg-white/5 border border-white/10">
-            <div className="text-slate-400 flex items-center gap-1.5"><Send className="w-3.5 h-3.5 text-primary-400" /> Phiếu gửi tháng</div>
-            <div className="text-base font-bold text-white mt-1">3.420 / 10.000</div>
-            <div className="text-[10px] text-emerald-400 mt-0.5">Còn 65.8% hạn ngạch</div>
-          </div>
-
-          <div id="org-metric-storage" className="p-2.5 rounded-xl bg-white/5 border border-white/10">
-            <div className="text-slate-400 flex items-center gap-1.5"><HardDrive className="w-3.5 h-3.5 text-emerald-400" /> Dung lượng tệp đính kèm</div>
-            <div className="text-base font-bold text-white mt-1">1.84 GB / 10 GB</div>
-            <div className="text-[10px] text-emerald-400 mt-0.5">Còn 8.16 GB trống</div>
-          </div>
-
-          <div id="org-metric-projects" className="p-2.5 rounded-xl bg-white/5 border border-white/10">
-            <div className="text-slate-400 flex items-center gap-1.5"><FolderKanban className="w-3.5 h-3.5 text-amber-400" /> Dự án biểu mẫu</div>
-            <div className="text-base font-bold text-white mt-1">{currentOrg?.projectCount || 4} / 25 dự án</div>
-            <div className="text-[10px] text-slate-300 mt-0.5">Tối đa 25 dự án hoạt động</div>
-          </div>
-
-          <div id="org-metric-members" className="p-2.5 rounded-xl bg-white/5 border border-white/10">
-            <div className="text-slate-400 flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-sky-400" /> Thành viên nhóm</div>
-            <div className="text-base font-bold text-white mt-1">{members.length} / 50 người</div>
-            <div className="text-[10px] text-slate-300 mt-0.5">Đã thêm {members.length} tài khoản</div>
-          </div>
-        </div>
-      </Card>
 
       {/* Organizations Switcher Cards */}
       <div>

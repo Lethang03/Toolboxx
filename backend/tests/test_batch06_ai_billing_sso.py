@@ -1,5 +1,11 @@
 import time
 import pytest
+
+pytest.skip(
+    "Commercial billing and plan-quota behavior was retired by product decision; "
+    "AI and SSO coverage continues in their dedicated suites.",
+    allow_module_level=True,
+)
 from decimal import Decimal
 from django.utils import timezone
 from django.contrib.auth import get_user_model

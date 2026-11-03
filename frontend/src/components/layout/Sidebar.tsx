@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { 
   LayoutDashboard, FolderKanban, Building2, History, 
   Settings, ShieldCheck, Database, FileSpreadsheet, 
-  Cpu, ChevronDown, Library, CreditCard, X, Sparkles, Building
+  Cpu, ChevronDown, Library, X, Sparkles, Building
 } from 'lucide-react';
 import { useOrg } from '../../context/OrgContext';
 
@@ -20,7 +20,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     { label: 'Dự án khảo sát', to: '/projects', icon: FolderKanban },
     { label: 'Thư viện biểu mẫu', to: '/library', icon: Library },
     { label: 'Tổ chức & Thành viên', to: '/organizations', icon: Building2 },
-    { label: 'Gói cước & Định mức', to: '/billing', icon: CreditCard },
     { label: 'Nhật ký Audit Log', to: '/audit', icon: History },
     { label: 'Cài đặt tài khoản', to: '/profile', icon: Settings },
     { label: 'Quản trị hệ thống', to: '/admin', icon: ShieldCheck },
@@ -53,7 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
               </div>
               <div className="text-[10px] text-teal-300/80 font-medium tracking-wider uppercase mt-1 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                Enterprise SaaS
+                Data Platform
               </div>
             </div>
           </div>

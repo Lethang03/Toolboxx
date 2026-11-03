@@ -368,7 +368,7 @@ export const SharingTab: React.FC<SharingTabProps> = ({ project: initialProject 
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Chuyển giao Quyền sở hữu Dự án (Ownership Transfer)</h3>
               <p className="text-xs text-slate-500">
-                Chủ sở hữu có toàn quyền xóa dự án, quản lý gói cước và chỉ định quyền sở hữu tiếp theo
+                Chủ sở hữu có toàn quyền xóa dự án và chỉ định quyền sở hữu tiếp theo
               </p>
             </div>
           </div>
